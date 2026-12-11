@@ -319,15 +319,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const sectionsContainer = document.getElementById('sections-container');
   if (sectionsContainer) {
     sectionsContainer.addEventListener('click', (e) => {
-      const copyCodeBtn = e.target.closest('.js-copy-code-btn');
-      if (copyCodeBtn) {
-        const codeEl = copyCodeBtn.closest('.code-box')?.querySelector('pre code');
-        if (codeEl) {
-          copyToClipboard(codeEl.textContent || '');
-        }
-        return;
-      }
-
       const actionBtn = e.target.closest('[data-action]');
       if (!actionBtn) return;
 
@@ -571,7 +562,7 @@ function formatSectionContent(key, text) {
       <div class="code-box">
         <div class="code-box-header">
           <span>${escapeHtml(currentPractical.language || 'Code')}</span>
-          <button type="button" class="btn btn--ghost btn--sm js-copy-code-btn" style="padding: 2px 8px; font-size: 11px;">Copy Code</button>
+          <button type="button" class="btn btn--ghost btn--sm js-copy-code-btn" style="padding: 2px 8px; font-size: 11px;" onclick="copyCodeBlock(this)">Copy Code</button>
         </div>
         <pre><code>${escapeHtml(codeText)}</code></pre>
       </div>
@@ -787,6 +778,15 @@ async function saveCurrentPractical() {
     Toast.error(err.message || 'Failed to save practical');
   } finally {
     setLoading(saveBtn, false, '💾 Save Practical');
+  }
+}
+
+// Copy code block directly from DOM
+function copyCodeBlock(btn) {
+  const codeBox = btn.closest('.code-box');
+  const codeEl = codeBox ? codeBox.querySelector('pre code') : null;
+  if (codeEl) {
+    copyToClipboard(codeEl.textContent);
   }
 }
 

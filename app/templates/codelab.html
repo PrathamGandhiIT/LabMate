@@ -872,6 +872,16 @@ function closeSnippetsModal() {
   document.getElementById('modal-list-snippets').classList.remove('open');
 }
 
+function escapeHtml(text) {
+  if (!text) return '';
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 async function refreshSnippetsList() {
   try {
     const resp = await fetch('/api/codelab/snippets');
