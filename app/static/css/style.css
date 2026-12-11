@@ -2238,7 +2238,6 @@ img {
   border: 1px solid var(--border-subtle);
   color: var(--text-muted);
   font-size: 10px;
-  text-transform: capitalize;
 }
 
 .practical-card__footer {

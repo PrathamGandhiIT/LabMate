@@ -42,7 +42,7 @@
           <div class="ide-tab">
             <span class="ide-tab-icon" id="ide-file-icon">🐍</span>
             <span id="ide-file-name">main.py</span>
-            <select id="code-language" class="form-select" style="width: auto; padding: 2px 20px 2px 8px; font-size: 0.7rem; height: 22px; margin-left: 8px; border-color: transparent; background-color: #141724;" onchange="onLanguageChange()">
+            <select id="code-language" class="form-select" aria-label="Programming language" style="width: auto; padding: 2px 20px 2px 8px; font-size: 0.7rem; height: 22px; margin-left: 8px; border-color: transparent; background-color: #141724;" onchange="onLanguageChange()">
               <option value="python">Python</option>
               <option value="c">C (C99/C11)</option>
               <option value="cpp">C++ (C++17)</option>
@@ -80,6 +80,7 @@
         <textarea
           id="code-input"
           class="ide-textarea"
+          aria-label="Code editor input"
           placeholder="// Paste or write your programming code here...&#10;// Supports C, C++, Java, Python, and more."
           spellcheck="false"
           autocapitalize="off"
@@ -139,6 +140,7 @@
         <textarea
           id="input-sample"
           class="form-textarea"
+          aria-label="Sample input for dry run"
           style="min-height: 65px;"
           placeholder="e.g. arr = [64, 34, 25, 12, 22, 11, 90] or target = 23"
         ></textarea>
@@ -153,7 +155,7 @@
       </div>
       <div class="context-panel-body" id="panel-debug">
         <div class="form-group mb-sm">
-          <label class="form-label" style="font-size: var(--text-xs);">Compiler or Runtime Error Message</label>
+          <label class="form-label" for="input-error" style="font-size: var(--text-xs);">Compiler or Runtime Error Message</label>
           <textarea
             id="input-error"
             class="form-textarea"
@@ -162,7 +164,7 @@
           ></textarea>
         </div>
         <div class="form-group mb-0">
-          <label class="form-label" style="font-size: var(--text-xs);">Expected Program Behavior</label>
+          <label class="form-label" for="input-expected" style="font-size: var(--text-xs);">Expected Program Behavior</label>
           <input
             type="text"
             id="input-expected"
@@ -183,6 +185,7 @@
           type="text"
           id="input-notes"
           class="form-input"
+          aria-label="Custom optimization goals or invariants"
           placeholder="e.g. Aim for O(1) auxiliary space or explain recursion call stack"
         />
       </div>

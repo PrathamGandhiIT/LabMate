@@ -73,6 +73,25 @@ def _parse_sections_json(raw: str | None) -> dict[str, str]:
         return {}
 
 
+SECTION_CHIP_LABELS = {
+    "aim": "Aim",
+    "algorithm": "Algorithm",
+    "code": "Source Code",
+    "output": "Output",
+    "complexity": "Complexity",
+    "viva_questions": "Viva Questions",
+    "precautions": "Precautions",
+    "theory": "Theory",
+}
+
+
+def _format_section_label(key: str) -> str:
+    """Return a readable display label for an internal section key."""
+    if key in SECTION_CHIP_LABELS:
+        return SECTION_CHIP_LABELS[key]
+    return key.replace("_", " ").strip().title() or key
+
+
 # ---------------------------------------------------------------------------
 # UI Page
 # ---------------------------------------------------------------------------
@@ -160,9 +179,11 @@ async def my_practicals_page(
                     "question": (p.question[:180] + "...") if p.question and len(p.question) > 180 else (p.question or ""),
                     "language": p.language,
                     "section_keys": list(sections.keys()),
+                    "section_labels": [_format_section_label(k) for k in sections.keys()],
                     "section_count": len(sections),
                     "created_at": p.created_at.strftime("%b %d, %Y") if p.created_at else "",
                     "updated_at": p.updated_at.strftime("%b %d, %Y") if p.updated_at else "",
+                    "updated_at_iso": p.updated_at.isoformat() if p.updated_at else "",
                 })
     except Exception as exc:
         logger.warning("Could not load practicals for library page: %s", exc)

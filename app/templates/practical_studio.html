@@ -108,14 +108,14 @@
         <!-- Sections Selection -->
         <div class="form-group">
           <div class="flex items-center justify-between mb-xs">
-            <label class="form-label" style="margin-bottom:0;">Sections to Include</label>
+            <span class="form-label" id="sections-group-label" style="margin-bottom:0;">Sections to Include</span>
             <div class="flex gap-sm">
               <button type="button" class="btn btn--ghost btn--sm" onclick="toggleAllSections(true)" style="padding:0;font-size:var(--text-xs);">All</button>
               <span class="text-muted">|</span>
               <button type="button" class="btn btn--ghost btn--sm" onclick="toggleAllSections(false)" style="padding:0;font-size:var(--text-xs);">None</button>
             </div>
           </div>
-          <div class="checkbox-group" id="sections-checkbox-group">
+          <div class="checkbox-group" id="sections-checkbox-group" role="group" aria-labelledby="sections-group-label">
             {% for key, info in section_definitions.items() %}
             <label class="checkbox-pill checked" id="pill-{{ key }}">
               <input
@@ -134,8 +134,8 @@
 
         <!-- Answer Length Selector -->
         <div class="form-group">
-          <label class="form-label">Depth Level</label>
-          <div class="segmented-control" id="length-selector">
+          <span class="form-label" id="depth-level-label">Depth Level</span>
+          <div class="segmented-control" id="length-selector" role="group" aria-labelledby="depth-level-label">
             <div class="segmented-option" data-val="short" onclick="setLength('short')">Short</div>
             <div class="segmented-option active" data-val="medium" onclick="setLength('medium')">Standard Lab</div>
             <div class="segmented-option" data-val="detailed" onclick="setLength('detailed')">Detailed</div>
@@ -221,7 +221,7 @@
     </div>
 
     <!-- Active Practical Content Container -->
-    <div id="preview-content" style="{% if not preloaded_practical %}display:none;{% endif %} display: flex; flex-direction: column; gap: var(--space-md);">
+    <div id="preview-content" style="display: {% if preloaded_practical %}flex{% else %}none{% endif %}; flex-direction: column; gap: var(--space-md);">
       <!-- Header Card with Metadata & Global Actions -->
       <div class="studio-header-card">
         <div class="studio-header-top">
@@ -490,7 +490,8 @@ function renderPracticalPreview() {
   const activeKeys = Object.keys(currentPractical.sections);
 
   activeKeys.forEach((key, index) => {
-    const meta = SECTION_DEFS[key] || { title: key.toUpperCase(), icon: '📝' };
+    const fallbackTitle = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    const meta = SECTION_DEFS[key] || { title: fallbackTitle, icon: '📝' };
     const content = currentPractical.sections[key] || '';
 
     // Add navigation pill
@@ -528,7 +529,7 @@ function renderPracticalPreview() {
 
       <!-- Regenerate Prompt Box (hidden by default) -->
       <div id="regen-box-${safeKey}" class="regen-input-box" style="display:none; margin: var(--space-md) var(--space-lg) 0;">
-        <input type="text" id="regen-prompt-${safeKey}" placeholder="Custom instructions (e.g. 'Use recursion', 'Add comments', 'Make more concise')" />
+        <input type="text" id="regen-prompt-${safeKey}" aria-label="Custom regeneration instructions for ${escapeHtml(meta.title)}" placeholder="Custom instructions (e.g. 'Use recursion', 'Add comments', 'Make more concise')" />
         <button type="button" class="btn btn--orange btn--sm" data-action="submit-regen">Go</button>
         <button type="button" class="btn btn--ghost btn--sm" data-action="toggle-regen">✕</button>
       </div>
@@ -541,7 +542,7 @@ function renderPracticalPreview() {
       <!-- Inline Edit Container (hidden by default) -->
       <div class="studio-section-body" id="body-edit-${safeKey}" style="display:none;">
         <div class="section-edit-container">
-          <textarea id="edit-textarea-${safeKey}">${escapeHtml(content)}</textarea>
+          <textarea id="edit-textarea-${safeKey}" aria-label="Edit ${escapeHtml(meta.title)} content">${escapeHtml(content)}</textarea>
           <div class="section-edit-actions">
             <button type="button" class="btn btn--ghost btn--sm" data-action="toggle-edit">Cancel</button>
             <button type="button" class="btn btn--primary btn--sm" data-action="save-edit">Save Changes</button>

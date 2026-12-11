@@ -35,7 +35,7 @@
 <!-- Batch Action Toolbar (shown when 1+ checkboxes selected) -->
 <div class="batch-bar" id="batch-bar">
   <div class="flex items-center gap-md">
-    <input type="checkbox" id="select-all-checkbox" class="practical-card__checkbox" title="Select all visible practicals" />
+    <input type="checkbox" id="select-all-checkbox" class="practical-card__checkbox" title="Select all visible practicals" aria-label="Select all visible practicals" />
     <span class="batch-bar__count" id="batch-selected-count">0 selected</span>
   </div>
   <div class="flex items-center gap-sm">
@@ -61,13 +61,14 @@
         placeholder="Search practicals by title, subject, language, or question... (Press '/' to focus)"
         value="{{ search_query }}"
         autocomplete="off"
+        aria-label="Search practicals"
       />
       <button class="search-clear-btn" id="search-clear-btn" aria-label="Clear search">✕</button>
     </div>
 
     <!-- Language Filter Dropdown -->
     <div style="min-width: 150px;">
-      <select id="language-filter" class="form-select" style="height:40px; margin:0;">
+      <select id="language-filter" class="form-select" style="height:40px; margin:0;" aria-label="Filter by language">
         <option value="all">All Languages</option>
         {% for lang in languages %}
         <option value="{{ lang }}" {% if active_language == lang %}selected{% endif %}>{{ lang }}</option>
@@ -77,7 +78,7 @@
 
     <!-- Sort Dropdown -->
     <div style="min-width: 170px;">
-      <select id="sort-select" class="form-select" style="height:40px; margin:0;">
+      <select id="sort-select" class="form-select" style="height:40px; margin:0;" aria-label="Sort practicals">
         <option value="updated_desc">Recently Updated</option>
         <option value="updated_asc">Oldest Updated</option>
         <option value="number_asc">Practical # (Asc)</option>
@@ -122,7 +123,7 @@
       data-language="{{ p.language or '' }}"
       data-title="{{ p.title }}"
       data-number="{{ p.practical_number or '' }}"
-      data-updated="{{ p.updated_at }}"
+      data-updated="{{ p.updated_at_iso }}"
     >
       <div class="practical-card__top">
         <input
@@ -130,6 +131,7 @@
           class="practical-card__checkbox item-checkbox"
           data-id="{{ p.id }}"
           title="Select practical #{{ p.id }}"
+          aria-label="Select practical {{ p.title }}"
         />
         <div class="practical-card__badges">
           <span class="badge-subject">{{ p.subject }}</span>
@@ -151,8 +153,8 @@
       </div>
 
       <div class="practical-card__sections-chips">
-        {% for sec in p.section_keys %}
-        <span class="section-mini-chip">{{ sec }}</span>
+        {% for label in p.section_labels %}
+        <span class="section-mini-chip">{{ label }}</span>
         {% endfor %}
       </div>
 
@@ -161,7 +163,7 @@
         <div class="card-actions-row">
           <button class="action-icon-btn" onclick="openPreview({{ p.id }})" title="Quick Preview">👁️</button>
           <a href="/practical-studio?edit_id={{ p.id }}" class="action-icon-btn" title="Edit in Studio">✏️</a>
-          <a href="/practicals({{ p.id }})/print" target="_blank" class="action-icon-btn" title="Print / PDF View" onclick="openPrintView(event, {{ p.id }})">🖨️</a>
+          <a href="/practicals/{{ p.id }}/print" target="_blank" class="action-icon-btn" title="Print / PDF View">🖨️</a>
           <button class="action-icon-btn" onclick="duplicatePractical({{ p.id }})" title="Duplicate Practical">📑</button>
           
           <!-- Export Dropdown -->
@@ -193,7 +195,7 @@
       <thead>
         <tr>
           <th style="width: 40px;">
-            <input type="checkbox" id="table-select-all" class="practical-card__checkbox" />
+            <input type="checkbox" id="table-select-all" class="practical-card__checkbox" aria-label="Select all visible practicals in table" />
           </th>
           <th style="width: 70px;">Pr #</th>
           <th>Title & Subject</th>
@@ -212,10 +214,10 @@
           data-language="{{ p.language or '' }}"
           data-title="{{ p.title }}"
           data-number="{{ p.practical_number or '' }}"
-          data-updated="{{ p.updated_at }}"
+          data-updated="{{ p.updated_at_iso }}"
         >
           <td>
-            <input type="checkbox" class="practical-card__checkbox item-checkbox" data-id="{{ p.id }}" />
+            <input type="checkbox" class="practical-card__checkbox item-checkbox" data-id="{{ p.id }}" aria-label="Select practical {{ p.title }}" />
           </td>
           <td>
             <span class="badge-pr-num">#{{ p.practical_number or p.id }}</span>
@@ -651,6 +653,12 @@ function applyFilters() {
   sortPracticals();
 }
 
+function parseTimestamp(value) {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? null : ms;
+}
+
 function sortPracticals() {
   const grid = document.getElementById('practicals-grid');
   const tableBody = document.getElementById('practicals-table-body');
@@ -668,12 +676,24 @@ function sortPracticals() {
       const numA = parseInt(a.dataset.number || '0', 10) || 0;
       const numB = parseInt(b.dataset.number || '0', 10) || 0;
       return numA - numB;
-    } else if (currentSort === 'updated_asc') {
-      return (a.dataset.updated || '').localeCompare(b.dataset.updated || '');
-    } else {
-      // updated_desc default
-      return (b.dataset.updated || '').localeCompare(a.dataset.updated || '');
+    } else if (currentSort === 'updated_asc' || currentSort === 'updated_desc') {
+      const timeA = parseTimestamp(a.dataset.updated);
+      const timeB = parseTimestamp(b.dataset.updated);
+      if (timeA === null && timeB === null) {
+        const idA = parseInt(a.dataset.id || '0', 10) || 0;
+        const idB = parseInt(b.dataset.id || '0', 10) || 0;
+        return currentSort === 'updated_asc' ? idA - idB : idB - idA;
+      }
+      if (timeA === null) return 1;
+      if (timeB === null) return -1;
+      if (timeA !== timeB) {
+        return currentSort === 'updated_asc' ? timeA - timeB : timeB - timeA;
+      }
+      const idA = parseInt(a.dataset.id || '0', 10) || 0;
+      const idB = parseInt(b.dataset.id || '0', 10) || 0;
+      return currentSort === 'updated_asc' ? idA - idB : idB - idA;
     }
+    return 0;
   }
 
   cards.sort(comparator).forEach(c => grid.appendChild(c));
@@ -698,9 +718,63 @@ function resetFilters() {
 }
 
 function updateStats() {
-  const total = document.querySelectorAll('.practical-card').length;
+  const cards = Array.from(document.querySelectorAll('.practical-card'));
+  const total = cards.length;
   const totalNum = document.getElementById('total-count-num');
   if (totalNum) totalNum.textContent = total;
+
+  const remainingSubjects = new Set();
+  const remainingLanguages = new Set();
+  cards.forEach(card => {
+    const subj = (card.dataset.subject || '').trim();
+    const lang = (card.dataset.language || '').trim();
+    if (subj) remainingSubjects.add(subj);
+    if (lang) remainingLanguages.add(lang);
+  });
+
+  const subjectsNum = document.getElementById('subjects-count-num');
+  if (subjectsNum) subjectsNum.textContent = remainingSubjects.size;
+
+  const pillsContainer = document.getElementById('subject-filter-pills');
+  if (pillsContainer) {
+    pillsContainer.querySelectorAll('.filter-pill').forEach(pill => {
+      const subj = pill.dataset.subject;
+      if (subj === 'all') {
+        pill.textContent = `All Subjects (${total})`;
+      } else if (!remainingSubjects.has(subj)) {
+        if (activeSubject.toLowerCase() === (subj || '').toLowerCase()) {
+          activeSubject = 'all';
+        }
+        pill.remove();
+      }
+    });
+
+    if (total === 0) {
+      pillsContainer.style.display = 'none';
+    } else {
+      pillsContainer.style.display = '';
+      pillsContainer.querySelectorAll('.filter-pill').forEach(pill => {
+        pill.classList.toggle(
+          'active',
+          pill.dataset.subject.toLowerCase() === activeSubject.toLowerCase()
+        );
+      });
+    }
+  }
+
+  const langFilter = document.getElementById('language-filter');
+  if (langFilter) {
+    const remainingLangLower = new Set(Array.from(remainingLanguages, l => l.toLowerCase()));
+    Array.from(langFilter.options).forEach(opt => {
+      if (opt.value !== 'all' && !remainingLangLower.has(opt.value.toLowerCase())) {
+        if (activeLanguage.toLowerCase() === opt.value.toLowerCase()) {
+          activeLanguage = 'all';
+        }
+        opt.remove();
+      }
+    });
+    langFilter.value = activeLanguage;
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -940,10 +1014,6 @@ function onModalBackdropClick(e) {
   if (e.target.id === 'preview-modal') {
     closePreview();
   }
-}
-
-function openPrintView(e, id) {
-  // Let regular link navigation work, or opens in new tab
 }
 
 // ---------------------------------------------------------------------
