@@ -35,7 +35,7 @@
 <!-- Batch Action Toolbar (shown when 1+ checkboxes selected) -->
 <div class="batch-bar" id="batch-bar">
   <div class="flex items-center gap-md">
-    <input type="checkbox" id="select-all-checkbox" class="practical-card__checkbox" title="Select all visible practicals" />
+    <input type="checkbox" id="select-all-checkbox" class="practical-card__checkbox" title="Select all visible practicals" aria-label="Select all visible practicals" />
     <span class="batch-bar__count" id="batch-selected-count">0 selected</span>
   </div>
   <div class="flex items-center gap-sm">
@@ -61,13 +61,14 @@
         placeholder="Search practicals by title, subject, language, or question... (Press '/' to focus)"
         value="{{ search_query }}"
         autocomplete="off"
+        aria-label="Search practicals"
       />
       <button class="search-clear-btn" id="search-clear-btn" aria-label="Clear search">✕</button>
     </div>
 
     <!-- Language Filter Dropdown -->
     <div style="min-width: 150px;">
-      <select id="language-filter" class="form-select" style="height:40px; margin:0;">
+      <select id="language-filter" class="form-select" style="height:40px; margin:0;" aria-label="Filter by language">
         <option value="all">All Languages</option>
         {% for lang in languages %}
         <option value="{{ lang }}" {% if active_language == lang %}selected{% endif %}>{{ lang }}</option>
@@ -77,7 +78,7 @@
 
     <!-- Sort Dropdown -->
     <div style="min-width: 170px;">
-      <select id="sort-select" class="form-select" style="height:40px; margin:0;">
+      <select id="sort-select" class="form-select" style="height:40px; margin:0;" aria-label="Sort practicals">
         <option value="updated_desc">Recently Updated</option>
         <option value="updated_asc">Oldest Updated</option>
         <option value="number_asc">Practical # (Asc)</option>
@@ -122,7 +123,7 @@
       data-language="{{ p.language or '' }}"
       data-title="{{ p.title }}"
       data-number="{{ p.practical_number or '' }}"
-      data-updated="{{ p.updated_at }}"
+      data-updated="{{ p.updated_at_iso }}"
     >
       <div class="practical-card__top">
         <input
@@ -130,6 +131,7 @@
           class="practical-card__checkbox item-checkbox"
           data-id="{{ p.id }}"
           title="Select practical #{{ p.id }}"
+          aria-label="Select practical {{ p.title }}"
         />
         <div class="practical-card__badges">
           <span class="badge-subject">{{ p.subject }}</span>
@@ -151,8 +153,8 @@
       </div>
 
       <div class="practical-card__sections-chips">
-        {% for sec in p.section_keys %}
-        <span class="section-mini-chip">{{ sec }}</span>
+        {% for label in p.section_labels %}
+        <span class="section-mini-chip">{{ label }}</span>
         {% endfor %}
       </div>
 
@@ -161,7 +163,7 @@
         <div class="card-actions-row">
           <button class="action-icon-btn" onclick="openPreview({{ p.id }})" title="Quick Preview">👁️</button>
           <a href="/practical-studio?edit_id={{ p.id }}" class="action-icon-btn" title="Edit in Studio">✏️</a>
-          <a href="/practicals/{{ p.id }}/print" target="_blank" class="action-icon-btn" title="Print / PDF View" onclick="openPrintView(event, {{ p.id }})">🖨️</a>
+          <a href="/practicals/{{ p.id }}/print" target="_blank" class="action-icon-btn" title="Print / PDF View">🖨️</a>
           <button class="action-icon-btn" onclick="duplicatePractical({{ p.id }})" title="Duplicate Practical">📑</button>
           
           <!-- Export Dropdown -->
@@ -180,7 +182,7 @@
             </div>
           </div>
 
-          <button class="action-icon-btn action-icon-btn--danger" onclick="confirmDeleteSingle({{ p.id }}, '{{ p.title|escape }}')" title="Delete practical">🗑️</button>
+          <button type="button" class="action-icon-btn action-icon-btn--danger js-delete-practical-btn" data-id="{{ p.id }}" data-title="{{ p.title }}" title="Delete practical">🗑️</button>
         </div>
       </div>
     </div>
@@ -193,7 +195,7 @@
       <thead>
         <tr>
           <th style="width: 40px;">
-            <input type="checkbox" id="table-select-all" class="practical-card__checkbox" />
+            <input type="checkbox" id="table-select-all" class="practical-card__checkbox" aria-label="Select all visible practicals in table" />
           </th>
           <th style="width: 70px;">Pr #</th>
           <th>Title & Subject</th>
@@ -212,10 +214,10 @@
           data-language="{{ p.language or '' }}"
           data-title="{{ p.title }}"
           data-number="{{ p.practical_number or '' }}"
-          data-updated="{{ p.updated_at }}"
+          data-updated="{{ p.updated_at_iso }}"
         >
           <td>
-            <input type="checkbox" class="practical-card__checkbox item-checkbox" data-id="{{ p.id }}" />
+            <input type="checkbox" class="practical-card__checkbox item-checkbox" data-id="{{ p.id }}" aria-label="Select practical {{ p.title }}" />
           </td>
           <td>
             <span class="badge-pr-num">#{{ p.practical_number or p.id }}</span>
@@ -243,7 +245,7 @@
               <a href="/practical-studio?edit_id={{ p.id }}" class="action-icon-btn" title="Edit">✏️</a>
               <a href="/practicals/{{ p.id }}/print" target="_blank" class="action-icon-btn" title="Print / PDF">🖨️</a>
               <button class="action-icon-btn" onclick="duplicatePractical({{ p.id }})" title="Duplicate">📑</button>
-              <button class="action-icon-btn action-icon-btn--danger" onclick="confirmDeleteSingle({{ p.id }}, '{{ p.title|escape }}')" title="Delete">🗑️</button>
+              <button type="button" class="action-icon-btn action-icon-btn--danger js-delete-practical-btn" data-id="{{ p.id }}" data-title="{{ p.title }}" title="Delete">🗑️</button>
             </div>
           </td>
         </tr>
@@ -560,8 +562,17 @@ function initEventListeners() {
     confirmSingleBtn.addEventListener('click', executeSingleDelete);
   }
 
-  // Global click closes dropdowns
+  // Global click closes dropdowns and handles delegated delete buttons
   document.addEventListener('click', (e) => {
+    const deleteBtn = e.target.closest('.js-delete-practical-btn');
+    if (deleteBtn) {
+      const id = parseInt(deleteBtn.dataset.id, 10);
+      if (id) {
+        confirmDeleteSingle(id, deleteBtn.dataset.title || '');
+      }
+      return;
+    }
+
     if (!e.target.closest('.action-dropdown')) {
       closeAllDropdowns();
     }
@@ -642,6 +653,12 @@ function applyFilters() {
   sortPracticals();
 }
 
+function parseTimestamp(value) {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? null : ms;
+}
+
 function sortPracticals() {
   const grid = document.getElementById('practicals-grid');
   const tableBody = document.getElementById('practicals-table-body');
@@ -659,12 +676,24 @@ function sortPracticals() {
       const numA = parseInt(a.dataset.number || '0', 10) || 0;
       const numB = parseInt(b.dataset.number || '0', 10) || 0;
       return numA - numB;
-    } else if (currentSort === 'updated_asc') {
-      return (a.dataset.updated || '').localeCompare(b.dataset.updated || '');
-    } else {
-      // updated_desc default
-      return (b.dataset.updated || '').localeCompare(a.dataset.updated || '');
+    } else if (currentSort === 'updated_asc' || currentSort === 'updated_desc') {
+      const timeA = parseTimestamp(a.dataset.updated);
+      const timeB = parseTimestamp(b.dataset.updated);
+      if (timeA === null && timeB === null) {
+        const idA = parseInt(a.dataset.id || '0', 10) || 0;
+        const idB = parseInt(b.dataset.id || '0', 10) || 0;
+        return currentSort === 'updated_asc' ? idA - idB : idB - idA;
+      }
+      if (timeA === null) return 1;
+      if (timeB === null) return -1;
+      if (timeA !== timeB) {
+        return currentSort === 'updated_asc' ? timeA - timeB : timeB - timeA;
+      }
+      const idA = parseInt(a.dataset.id || '0', 10) || 0;
+      const idB = parseInt(b.dataset.id || '0', 10) || 0;
+      return currentSort === 'updated_asc' ? idA - idB : idB - idA;
     }
+    return 0;
   }
 
   cards.sort(comparator).forEach(c => grid.appendChild(c));
@@ -689,9 +718,63 @@ function resetFilters() {
 }
 
 function updateStats() {
-  const total = document.querySelectorAll('.practical-card').length;
+  const cards = Array.from(document.querySelectorAll('.practical-card'));
+  const total = cards.length;
   const totalNum = document.getElementById('total-count-num');
   if (totalNum) totalNum.textContent = total;
+
+  const remainingSubjects = new Set();
+  const remainingLanguages = new Set();
+  cards.forEach(card => {
+    const subj = (card.dataset.subject || '').trim();
+    const lang = (card.dataset.language || '').trim();
+    if (subj) remainingSubjects.add(subj);
+    if (lang) remainingLanguages.add(lang);
+  });
+
+  const subjectsNum = document.getElementById('subjects-count-num');
+  if (subjectsNum) subjectsNum.textContent = remainingSubjects.size;
+
+  const pillsContainer = document.getElementById('subject-filter-pills');
+  if (pillsContainer) {
+    pillsContainer.querySelectorAll('.filter-pill').forEach(pill => {
+      const subj = pill.dataset.subject;
+      if (subj === 'all') {
+        pill.textContent = `All Subjects (${total})`;
+      } else if (!remainingSubjects.has(subj)) {
+        if (activeSubject.toLowerCase() === (subj || '').toLowerCase()) {
+          activeSubject = 'all';
+        }
+        pill.remove();
+      }
+    });
+
+    if (total === 0) {
+      pillsContainer.style.display = 'none';
+    } else {
+      pillsContainer.style.display = '';
+      pillsContainer.querySelectorAll('.filter-pill').forEach(pill => {
+        pill.classList.toggle(
+          'active',
+          pill.dataset.subject.toLowerCase() === activeSubject.toLowerCase()
+        );
+      });
+    }
+  }
+
+  const langFilter = document.getElementById('language-filter');
+  if (langFilter) {
+    const remainingLangLower = new Set(Array.from(remainingLanguages, l => l.toLowerCase()));
+    Array.from(langFilter.options).forEach(opt => {
+      if (opt.value !== 'all' && !remainingLangLower.has(opt.value.toLowerCase())) {
+        if (activeLanguage.toLowerCase() === opt.value.toLowerCase()) {
+          activeLanguage = 'all';
+        }
+        opt.remove();
+      }
+    });
+    langFilter.value = activeLanguage;
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -824,6 +907,46 @@ async function duplicatePractical(id) {
 // Preview Modal
 // ---------------------------------------------------------------------
 
+function buildPreviewSectionBlock(titleText, contentText, copyLabel, isCode, isQuestion) {
+  const block = document.createElement('div');
+  block.className = 'preview-section-block';
+
+  const header = document.createElement('div');
+  header.className = 'preview-section-header';
+
+  const titleEl = document.createElement('span');
+  titleEl.className = 'preview-section-title';
+  titleEl.textContent = titleText;
+
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'copy-mini-btn';
+  copyBtn.textContent = copyLabel;
+  copyBtn.addEventListener('click', () => copyText(contentText));
+
+  header.appendChild(titleEl);
+  header.appendChild(copyBtn);
+  block.appendChild(header);
+
+  if (isCode) {
+    const pre = document.createElement('pre');
+    pre.className = 'preview-code-block';
+    pre.textContent = contentText;
+    block.appendChild(pre);
+  } else {
+    const body = document.createElement('div');
+    body.className = 'preview-section-content';
+    if (isQuestion) {
+      body.style.color = 'var(--text-primary)';
+      body.style.fontWeight = '500';
+    }
+    body.textContent = contentText;
+    block.appendChild(body);
+  }
+
+  return block;
+}
+
 async function openPreview(id) {
   const modal = document.getElementById('preview-modal');
   const loading = document.getElementById('preview-loading');
@@ -832,7 +955,7 @@ async function openPreview(id) {
   modal.classList.add('open');
   loading.style.display = 'block';
   rendered.style.display = 'none';
-  rendered.innerHTML = '';
+  rendered.replaceChildren();
 
   // Setup header buttons
   document.getElementById('preview-btn-edit').href = `/practical-studio?edit_id=${id}`;
@@ -851,16 +974,10 @@ async function openPreview(id) {
     document.getElementById('preview-badge-num').textContent = p.practical_number ? `PR #${p.practical_number}` : `PR #${p.id}`;
     document.getElementById('preview-badge-lang').textContent = p.language || 'Standard';
 
-    // Render Question / Aim
-    let html = `
-      <div class="preview-section-block">
-        <div class="preview-section-header">
-          <span class="preview-section-title">Problem Statement</span>
-          <button class="copy-mini-btn" onclick="copyText(${JSON.stringify(p.question)})">Copy</button>
-        </div>
-        <div class="preview-section-content" style="color:var(--text-primary); font-weight:500;">${escapeHtml(p.question)}</div>
-      </div>
-    `;
+    const fragment = document.createDocumentFragment();
+    fragment.appendChild(
+      buildPreviewSectionBlock('Problem Statement', p.question || '', 'Copy', false, true)
+    );
 
     // Render structured sections
     const sections = p.sections || {};
@@ -868,24 +985,19 @@ async function openPreview(id) {
       if (sections[key] && sections[key].trim()) {
         const content = sections[key];
         const isCode = key === 'code' || key === 'output';
-
-        html += `
-          <div class="preview-section-block">
-            <div class="preview-section-header">
-              <span class="preview-section-title">${title}</span>
-              <button class="copy-mini-btn" onclick="copyText(${JSON.stringify(content)})">Copy ${isCode ? 'Code' : 'Section'}</button>
-            </div>
-            ${
-              isCode
-                ? `<pre class="preview-code-block">${escapeHtml(content)}</pre>`
-                : `<div class="preview-section-content">${escapeHtml(content)}</div>`
-            }
-          </div>
-        `;
+        fragment.appendChild(
+          buildPreviewSectionBlock(
+            title,
+            content,
+            `Copy ${isCode ? 'Code' : 'Section'}`,
+            isCode,
+            false
+          )
+        );
       }
     }
 
-    rendered.innerHTML = html;
+    rendered.replaceChildren(fragment);
     loading.style.display = 'none';
     rendered.style.display = 'block';
   } catch (err) {
@@ -902,10 +1014,6 @@ function onModalBackdropClick(e) {
   if (e.target.id === 'preview-modal') {
     closePreview();
   }
-}
-
-function openPrintView(e, id) {
-  // Let regular link navigation work, or opens in new tab
 }
 
 // ---------------------------------------------------------------------

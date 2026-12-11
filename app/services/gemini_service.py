@@ -143,7 +143,11 @@ class GeminiService:
                     "Check your GEMINI_API_KEY in the .env file."
                 )
             else:
-                result["error"] = f"Cannot reach Gemini API: {exc}"
+                logger.warning("Gemini health check failed: %s", exc)
+                result["error"] = (
+                    "Cannot reach Gemini API. "
+                    "Check your network connection or API key."
+                )
 
         return result
 
@@ -261,8 +265,9 @@ class GeminiService:
                         "Gemini API rate limit exceeded. "
                         "Wait a minute and try again, or check your API quota."
                     ) from exc
+                logger.exception("Unexpected Gemini SDK error during generation: %s", exc)
                 raise GeminiGenerationError(
-                    f"Unexpected error during generation: {exc}"
+                    "Unexpected error during AI generation. Please try again."
                 ) from exc
 
         # Parse response

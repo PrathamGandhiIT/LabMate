@@ -76,12 +76,16 @@ const AIStatus = {
   label: null,
   modelLabel: null,
   retryBtn: null,
+  sidebarDot: null,
+  sidebarLabel: null,
 
   init() {
     this.dot = document.getElementById('ai-status-dot');
     this.label = document.getElementById('ai-status-label');
     this.modelLabel = document.getElementById('ai-model-label');
     this.retryBtn = document.getElementById('ai-retry-btn');
+    this.sidebarDot = document.getElementById('sidebar-status-dot');
+    this.sidebarLabel = document.getElementById('sidebar-status-label');
 
     if (this.retryBtn) {
       this.retryBtn.addEventListener('click', () => this.check());
@@ -92,53 +96,78 @@ const AIStatus = {
   },
 
   async check() {
-    if (!this.dot || !this.label) return;
+    const hasDashboardCard = Boolean(this.dot && this.label);
+    const hasSidebarStatus = Boolean(this.sidebarDot && this.sidebarLabel);
+    if (!hasDashboardCard && !hasSidebarStatus) return;
 
     // Set checking state
-    this.dot.className = 'status-dot checking';
-    this.label.textContent = 'Checking AI connection...';
+    if (hasDashboardCard) {
+      this.dot.className = 'status-dot checking';
+      this.label.textContent = 'Checking AI connection...';
+    }
+    if (hasSidebarStatus) {
+      this.sidebarDot.className = 'status-dot checking';
+      this.sidebarLabel.textContent = 'Checking AI...';
+    }
     if (this.retryBtn) this.retryBtn.disabled = true;
 
     try {
       const resp = await fetch('/api/health');
+      if (!resp.ok) {
+        throw new Error(`Health check failed (${resp.status})`);
+      }
       const data = await resp.json();
 
-      if (data.model_available) {
-        this.dot.className = 'status-dot connected';
-        this.label.textContent = 'AI Connected';
-        if (this.modelLabel) {
-          this.modelLabel.textContent = data.model_name;
+      if (hasDashboardCard) {
+        if (data.model_available) {
+          this.dot.className = 'status-dot connected';
+          this.label.textContent = 'AI Connected';
+          if (this.modelLabel) {
+            this.modelLabel.textContent = data.model_name || '';
+          }
+        } else if (data.api_reachable && !data.model_available) {
+          this.dot.className = 'status-dot warning';
+          this.label.textContent = 'Model unavailable';
+          if (this.modelLabel) {
+            this.modelLabel.textContent = data.model_name || '';
+          }
+          Toast.warning(data.error || 'Model not available');
+        } else {
+          this.dot.className = 'status-dot error';
+          this.label.textContent = 'AI Disconnected';
+          if (this.modelLabel) {
+            this.modelLabel.textContent = '';
+          }
+          Toast.error(data.error || 'Cannot reach Gemini API');
         }
-      } else if (data.api_reachable && !data.model_available) {
-        this.dot.className = 'status-dot warning';
-        this.label.textContent = 'Model unavailable';
-        Toast.warning(data.error || 'Model not available');
-      } else {
-        this.dot.className = 'status-dot error';
-        this.label.textContent = 'AI Disconnected';
-        Toast.error(data.error || 'Cannot reach Gemini API');
       }
 
-      // Also update sidebar status if present
+      // Update sidebar status across all pages
       this.updateSidebarStatus(data);
 
     } catch (err) {
-      this.dot.className = 'status-dot error';
-      this.label.textContent = 'Connection error';
+      if (hasDashboardCard) {
+        this.dot.className = 'status-dot error';
+        this.label.textContent = 'Connection error';
+      }
+      if (hasSidebarStatus) {
+        this.sidebarDot.className = 'status-dot error';
+        this.sidebarLabel.textContent = 'AI offline';
+      }
     } finally {
       if (this.retryBtn) this.retryBtn.disabled = false;
     }
   },
 
   updateSidebarStatus(data) {
-    const sidebarDot = document.getElementById('sidebar-status-dot');
-    const sidebarLabel = document.getElementById('sidebar-status-label');
+    const sidebarDot = this.sidebarDot || document.getElementById('sidebar-status-dot');
+    const sidebarLabel = this.sidebarLabel || document.getElementById('sidebar-status-label');
     if (!sidebarDot) return;
 
-    if (data.model_available) {
+    if (data && data.model_available) {
       sidebarDot.className = 'status-dot connected';
       if (sidebarLabel) sidebarLabel.textContent = `${data.model_name} ready`;
-    } else if (data.api_reachable) {
+    } else if (data && data.api_reachable) {
       sidebarDot.className = 'status-dot warning';
       if (sidebarLabel) sidebarLabel.textContent = 'Model unavailable';
     } else {

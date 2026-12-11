@@ -108,14 +108,14 @@
         <!-- Sections Selection -->
         <div class="form-group">
           <div class="flex items-center justify-between mb-xs">
-            <label class="form-label" style="margin-bottom:0;">Sections to Include</label>
+            <span class="form-label" id="sections-group-label" style="margin-bottom:0;">Sections to Include</span>
             <div class="flex gap-sm">
               <button type="button" class="btn btn--ghost btn--sm" onclick="toggleAllSections(true)" style="padding:0;font-size:var(--text-xs);">All</button>
               <span class="text-muted">|</span>
               <button type="button" class="btn btn--ghost btn--sm" onclick="toggleAllSections(false)" style="padding:0;font-size:var(--text-xs);">None</button>
             </div>
           </div>
-          <div class="checkbox-group" id="sections-checkbox-group">
+          <div class="checkbox-group" id="sections-checkbox-group" role="group" aria-labelledby="sections-group-label">
             {% for key, info in section_definitions.items() %}
             <label class="checkbox-pill checked" id="pill-{{ key }}">
               <input
@@ -134,8 +134,8 @@
 
         <!-- Answer Length Selector -->
         <div class="form-group">
-          <label class="form-label">Depth Level</label>
-          <div class="segmented-control" id="length-selector">
+          <span class="form-label" id="depth-level-label">Depth Level</span>
+          <div class="segmented-control" id="length-selector" role="group" aria-labelledby="depth-level-label">
             <div class="segmented-option" data-val="short" onclick="setLength('short')">Short</div>
             <div class="segmented-option active" data-val="medium" onclick="setLength('medium')">Standard Lab</div>
             <div class="segmented-option" data-val="detailed" onclick="setLength('detailed')">Detailed</div>
@@ -221,7 +221,7 @@
     </div>
 
     <!-- Active Practical Content Container -->
-    <div id="preview-content" style="{% if not preloaded_practical %}display:none;{% endif %} display: flex; flex-direction: column; gap: var(--space-md);">
+    <div id="preview-content" style="display: {% if preloaded_practical %}flex{% else %}none{% endif %}; flex-direction: column; gap: var(--space-md);">
       <!-- Header Card with Metadata & Global Actions -->
       <div class="studio-header-card">
         <div class="studio-header-top">
@@ -314,8 +314,33 @@ function syncPillState(checkbox) {
   }
 }
 
-// Initialize preloaded practical if any
+// Initialize preloaded practical if any and wire section action delegation
 document.addEventListener('DOMContentLoaded', () => {
+  const sectionsContainer = document.getElementById('sections-container');
+  if (sectionsContainer) {
+    sectionsContainer.addEventListener('click', (e) => {
+      const actionBtn = e.target.closest('[data-action]');
+      if (!actionBtn) return;
+
+      const card = actionBtn.closest('.studio-section-card');
+      const key = actionBtn.dataset.sectionKey || card?.dataset.sectionKey;
+      if (!key) return;
+
+      const action = actionBtn.dataset.action;
+      if (action === 'copy-section') {
+        copySection(key);
+      } else if (action === 'toggle-edit') {
+        toggleEditSection(key);
+      } else if (action === 'toggle-regen') {
+        toggleRegenInput(key);
+      } else if (action === 'submit-regen') {
+        submitRegenerate(key);
+      } else if (action === 'save-edit') {
+        saveEditedSection(key);
+      }
+    });
+  }
+
   const preloadedScript = document.getElementById('preloaded-practical-data');
   if (preloadedScript) {
     try {
@@ -456,7 +481,8 @@ function renderPracticalPreview() {
   const activeKeys = Object.keys(currentPractical.sections);
 
   activeKeys.forEach((key, index) => {
-    const meta = SECTION_DEFS[key] || { title: key.toUpperCase(), icon: '📝' };
+    const fallbackTitle = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    const meta = SECTION_DEFS[key] || { title: fallbackTitle, icon: '📝' };
     const content = currentPractical.sections[key] || '';
 
     // Add navigation pill
@@ -467,48 +493,50 @@ function renderPracticalPreview() {
     navContainer.appendChild(pill);
 
     // Build section card
+    const safeKey = escapeHtml(key);
     const card = document.createElement('div');
     card.className = 'studio-section-card';
-    card.id = `sec-${key}`;
+    card.id = `sec-${safeKey}`;
+    card.dataset.sectionKey = key;
 
     card.innerHTML = `
       <div class="studio-section-header">
         <div class="studio-section-title-wrap">
-          <span class="studio-section-icon">${meta.icon}</span>
+          <span class="studio-section-icon">${escapeHtml(meta.icon)}</span>
           <span class="studio-section-name">${escapeHtml(meta.title)}</span>
         </div>
         <div class="studio-section-actions">
-          <button type="button" class="btn btn--ghost btn--sm" onclick="copySection('${key}')">
+          <button type="button" class="btn btn--ghost btn--sm" data-action="copy-section">
             <span>📋</span> Copy
           </button>
-          <button type="button" class="btn btn--secondary btn--sm" onclick="toggleEditSection('${key}')" id="edit-btn-${key}">
+          <button type="button" class="btn btn--secondary btn--sm" data-action="toggle-edit" id="edit-btn-${safeKey}">
             <span>✏️</span> Edit
           </button>
-          <button type="button" class="btn btn--secondary btn--sm" onclick="toggleRegenInput('${key}')" id="regen-btn-${key}">
+          <button type="button" class="btn btn--secondary btn--sm" data-action="toggle-regen" id="regen-btn-${safeKey}">
             <span>🔄</span> Regenerate
           </button>
         </div>
       </div>
 
       <!-- Regenerate Prompt Box (hidden by default) -->
-      <div id="regen-box-${key}" class="regen-input-box" style="display:none; margin: var(--space-md) var(--space-lg) 0;">
-        <input type="text" id="regen-prompt-${key}" placeholder="Custom instructions (e.g. 'Use recursion', 'Add comments', 'Make more concise')" />
-        <button type="button" class="btn btn--orange btn--sm" onclick="submitRegenerate('${key}')">Go</button>
-        <button type="button" class="btn btn--ghost btn--sm" onclick="toggleRegenInput('${key}')">✕</button>
+      <div id="regen-box-${safeKey}" class="regen-input-box" style="display:none; margin: var(--space-md) var(--space-lg) 0;">
+        <input type="text" id="regen-prompt-${safeKey}" aria-label="Custom regeneration instructions for ${escapeHtml(meta.title)}" placeholder="Custom instructions (e.g. 'Use recursion', 'Add comments', 'Make more concise')" />
+        <button type="button" class="btn btn--orange btn--sm" data-action="submit-regen">Go</button>
+        <button type="button" class="btn btn--ghost btn--sm" data-action="toggle-regen">✕</button>
       </div>
 
       <!-- Section Body Display -->
-      <div class="studio-section-body" id="body-display-${key}">
+      <div class="studio-section-body" id="body-display-${safeKey}">
         ${formatSectionContent(key, content)}
       </div>
 
       <!-- Inline Edit Container (hidden by default) -->
-      <div class="studio-section-body" id="body-edit-${key}" style="display:none;">
+      <div class="studio-section-body" id="body-edit-${safeKey}" style="display:none;">
         <div class="section-edit-container">
-          <textarea id="edit-textarea-${key}">${escapeHtml(content)}</textarea>
+          <textarea id="edit-textarea-${safeKey}" aria-label="Edit ${escapeHtml(meta.title)} content">${escapeHtml(content)}</textarea>
           <div class="section-edit-actions">
-            <button type="button" class="btn btn--ghost btn--sm" onclick="toggleEditSection('${key}')">Cancel</button>
-            <button type="button" class="btn btn--primary btn--sm" onclick="saveEditedSection('${key}')">Save Changes</button>
+            <button type="button" class="btn btn--ghost btn--sm" data-action="toggle-edit">Cancel</button>
+            <button type="button" class="btn btn--primary btn--sm" data-action="save-edit">Save Changes</button>
           </div>
         </div>
       </div>
@@ -534,7 +562,7 @@ function formatSectionContent(key, text) {
       <div class="code-box">
         <div class="code-box-header">
           <span>${escapeHtml(currentPractical.language || 'Code')}</span>
-          <button type="button" class="btn btn--ghost btn--sm" style="padding: 2px 8px; font-size: 11px;" onclick="copyCodeBlock(this)">Copy Code</button>
+          <button type="button" class="btn btn--ghost btn--sm js-copy-code-btn" style="padding: 2px 8px; font-size: 11px;" onclick="copyCodeBlock(this)">Copy Code</button>
         </div>
         <pre><code>${escapeHtml(codeText)}</code></pre>
       </div>

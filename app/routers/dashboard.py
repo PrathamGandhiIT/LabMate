@@ -7,12 +7,11 @@ import logging
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
+
+from app.templating import templates
 
 logger = logging.getLogger("labmate.dashboard")
 router = APIRouter(tags=["dashboard"])
-
-templates = Jinja2Templates(directory="app/templates")
 
 
 @router.get("/", response_class=HTMLResponse)

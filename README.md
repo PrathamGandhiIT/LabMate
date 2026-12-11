@@ -6,7 +6,7 @@
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB.svg?style=for-the-badge&logo=python&logoColor=white)
 ![Google Gemini](https://img.shields.io/badge/Google%20Gemini-3.6%20Flash-4285F4.svg?style=for-the-badge&logo=google&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-3-003B57.svg?style=for-the-badge&logo=sqlite&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-35%20Passing-success.svg?style=for-the-badge&logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-68%20Passing-success.svg?style=for-the-badge&logo=pytest&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)
 
 <p align="center">
@@ -34,11 +34,11 @@
 ## ✨ Key Features
 
 ### 📋 Practical Studio (Completed ✅)
-- **Structured 8-Section Generation**: Title, Aim, Apparatus, Theory, Step-by-step Procedure, Program / Code, Sample Input/Output, and Conclusion.
+- **Structured 7-Section Generation**: Aim / Objective, Algorithm / Procedure, Source Code, Expected Output, Complexity Analysis, Viva Questions & Answers, and Precautions & Notes.
 - **Section-Level Regeneration**: Re-prompt individual sections without re-generating the entire practical.
-- **Live Markdown Editor**: Interactive editor with instant formatting, previewing, and text extraction.
+- **Live Section Editor**: Interactive inline editor with instant previewing and copy-to-clipboard.
 - **Persistent Storage**: Save, browse, update, and manage practicals with local SQLite storage.
-- **Export Options**: Export files directly to clean Markdown / Plain Text for submission.
+- **Export Options**: Export files directly to clean Markdown (`.md`), Plain Text (`.txt`), or JSON (`.json`).
 
 ### 📂 My Practicals & Library (Milestone 5 Completed ✅)
 - **Interactive Library**: Searchable and filterable archive of all saved practical records.
@@ -70,9 +70,9 @@
 | **Practical Studio CRUD** | ✅ Complete | Full generation, custom section regeneration, persistence |
 | **My Practicals & Library (Milestone 5)** | ✅ Complete | Search, filtering, grid/table views, modal preview, academic print & batch actions |
 | **Code Lab Workbench** | ✅ Complete | Explain, dry-run trace table, debug & fix, optimize, viva & snippets |
-| **SQLite ORM Backend** | ✅ Complete | Async SQLAlchemy 2.0 with clean migrations |
-| **Vanilla Design System** | ✅ Complete | Responsive dark-mode glassmorphism interface |
-| **Automated Test Suite** | ✅ Complete | 35 Pytest unit & integration tests passing |
+| **SQLite ORM Backend** | ✅ Complete | SQLAlchemy 2.0 ORM with automatic SQLite table initialization |
+| **Vanilla Design System** | ✅ Complete | Responsive dark-mode glassmorphism interface with WCAG AA contrast |
+| **Automated Test Suite** | ✅ Complete | 68 Pytest unit, integration, security, and accessibility tests passing |
 | **Viva Arena** | 🚧 Planned | Interactive oral exam prep simulator |
 
 ---
@@ -95,7 +95,7 @@ run.bat
 1. **Clone the repository**:
    ```bash
    git clone https://github.com/PrathamGandhiIT/LabMate.git
-   cd "LAB MATE"
+   cd LabMate
    ```
 
 2. **Set up virtual environment**:
@@ -114,7 +114,10 @@ run.bat
 
 4. **Configure environment**:
    ```bash
+   # On Windows:
    copy .env.example .env
+   # On macOS/Linux:
+   cp .env.example .env
    ```
    Open `.env` and set your API key:
    ```env
@@ -157,9 +160,9 @@ Settings are managed via Pydantic Settings in [`app/config.py`](app/config.py) a
                               │ HTTP / REST
 ┌─────────────────────────────▼─────────────────────────────┐
 │                 FastAPI Application (ASGI)                │
-│  ├── Routers: Dashboard, Practical Studio, Code Lab, Viva │
+│  ├── Routers: Dashboard, Practical Studio, Code Lab, API  │
 │  ├── Schemas: Pydantic v2 Request/Response Models         │
-│  └── Services: PracticalService & GeminiService           │
+│  └── Services: PracticalService, CodeLabService & Gemini  │
 └──────────────┬─────────────────────────────┬──────────────┘
                │                             │
 ┌──────────────▼─────────────┐ ┌─────────────▼──────────────┐
@@ -173,32 +176,41 @@ Settings are managed via Pydantic Settings in [`app/config.py`](app/config.py) a
 ## 📁 Project Structure
 
 ```
-LAB MATE/
+LabMate/
 ├── app/
-│   ├── main.py                 # FastAPI application & lifecycle entry
-│   ├── config.py               # Pydantic configuration & env loader
-│   ├── database.py             # SQLAlchemy models & SQLite session factory
-│   ├── schemas.py              # Pydantic request/response schemas
+│   ├── main.py                      # FastAPI application, lifespan, favicon & error handlers
+│   ├── config.py                    # Pydantic configuration & env loader
+│   ├── database.py                  # SQLAlchemy models & SQLite session factory
+│   ├── schemas.py                   # Pydantic request/response schemas
+│   ├── templating.py                # Shared Jinja2 instance & static asset cache busting
 │   ├── routers/
-│   │   ├── api.py              # Health check & AI status polling
-│   │   ├── dashboard.py        # Dashboard view controller
-│   │   └── practical.py        # Practical Studio generation & CRUD
+│   │   ├── api.py                   # Health check & AI status endpoints
+│   │   ├── codelab.py               # Code Lab workbench & snippet CRUD
+│   │   ├── dashboard.py             # Dashboard view controller
+│   │   └── practical.py             # Practical Studio, My Practicals, export & print
 │   ├── services/
-│   │   ├── gemini_service.py   # Google GenAI client with concurrency lock
-│   │   └── practical_service.py# AI prompt engineering & section parser
+│   │   ├── codelab_service.py       # Code Lab prompt builders & analysis service
+│   │   ├── gemini_service.py        # Google GenAI client with concurrency semaphore
+│   │   └── practical_service.py     # Practical prompt engineering & section parser
 │   ├── static/
-│   │   ├── css/style.css       # Complete modern CSS design tokens
-│   │   └── js/app.js           # Vanilla JS helpers & status polling
-│   └── templates/              # Jinja2 HTML layout & view templates
+│   │   ├── css/style.css            # Complete dark-mode CSS design system
+│   │   ├── js/app.js                # Vanilla JS helpers & live AI status polling
+│   │   ├── favicon.ico              # Application ICO favicon
+│   │   └── favicon.svg              # Application SVG favicon
+│   └── templates/                   # Jinja2 HTML layout & view templates
 ├── tests/
-│   ├── conftest.py             # Pytest fixtures & mock AI services
-│   ├── test_health.py          # Dashboard & health endpoint tests
-│   └── test_practical.py       # Practical Studio CRUD & generation tests
-├── .env.example                # Template for environment configuration
-├── .gitignore                  # Git ignore rules (protects API keys)
-├── requirements.txt            # Python dependencies
-├── run.bat                     # Windows one-click startup script
-└── README.md                   # Project documentation
+│   ├── conftest.py                  # Pytest fixtures & mock AI services
+│   ├── test_accessibility_assets.py # Cache busting & WCAG contrast tests
+│   ├── test_codelab.py              # Code Lab analysis & snippet CRUD tests
+│   ├── test_functional_fixes.py     # Library sorting, studio empty state & UI tests
+│   ├── test_health.py               # Dashboard, health & error handler tests
+│   ├── test_practical.py            # Practical Studio parser, generation & CRUD tests
+│   └── test_security.py             # XSS, injection, filename & exception tests
+├── .env.example                     # Template for environment configuration
+├── .gitignore                       # Git ignore rules (protects API keys & DB)
+├── requirements.txt                 # Python dependencies
+├── run.bat                          # Windows one-click startup script
+└── README.md                        # Project documentation
 ```
 
 ---
@@ -213,7 +225,7 @@ venv\Scripts\python.exe -m pytest tests/ -v
 ```
 
 ```text
-======================== 24 passed in 8.65s ========================
+======================== 68 passed in 71.50s ========================
 ```
 
 ---

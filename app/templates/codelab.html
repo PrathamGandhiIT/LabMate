@@ -27,7 +27,7 @@
   </span>
   {% for preset in presets %}
     <button class="preset-chip" onclick="loadPreset('{{ preset.id }}')" id="chip-{{ preset.id }}">
-      <span>⚡</span> {{ preset.title }} <small style="opacity: 0.7;">({{ preset.language|upper }})</small>
+      <span>⚡</span> {{ preset.title }} <small style="color: var(--text-muted);">({{ preset.language|upper }})</small>
     </button>
   {% endfor %}
 </div>
@@ -42,7 +42,7 @@
           <div class="ide-tab">
             <span class="ide-tab-icon" id="ide-file-icon">🐍</span>
             <span id="ide-file-name">main.py</span>
-            <select id="code-language" class="form-select" style="width: auto; padding: 2px 20px 2px 8px; font-size: 0.7rem; height: 22px; margin-left: 8px; border-color: transparent; background-color: #141724;" onchange="onLanguageChange()">
+            <select id="code-language" class="form-select" aria-label="Programming language" style="width: auto; padding: 2px 20px 2px 8px; font-size: 0.7rem; height: 22px; margin-left: 8px; border-color: transparent; background-color: #141724;" onchange="onLanguageChange()">
               <option value="python">Python</option>
               <option value="c">C (C99/C11)</option>
               <option value="cpp">C++ (C++17)</option>
@@ -80,6 +80,7 @@
         <textarea
           id="code-input"
           class="ide-textarea"
+          aria-label="Code editor input"
           placeholder="// Paste or write your programming code here...&#10;// Supports C, C++, Java, Python, and more."
           spellcheck="false"
           autocapitalize="off"
@@ -139,6 +140,7 @@
         <textarea
           id="input-sample"
           class="form-textarea"
+          aria-label="Sample input for dry run"
           style="min-height: 65px;"
           placeholder="e.g. arr = [64, 34, 25, 12, 22, 11, 90] or target = 23"
         ></textarea>
@@ -153,7 +155,7 @@
       </div>
       <div class="context-panel-body" id="panel-debug">
         <div class="form-group mb-sm">
-          <label class="form-label" style="font-size: var(--text-xs);">Compiler or Runtime Error Message</label>
+          <label class="form-label" for="input-error" style="font-size: var(--text-xs);">Compiler or Runtime Error Message</label>
           <textarea
             id="input-error"
             class="form-textarea"
@@ -162,7 +164,7 @@
           ></textarea>
         </div>
         <div class="form-group mb-0">
-          <label class="form-label" style="font-size: var(--text-xs);">Expected Program Behavior</label>
+          <label class="form-label" for="input-expected" style="font-size: var(--text-xs);">Expected Program Behavior</label>
           <input
             type="text"
             id="input-expected"
@@ -183,6 +185,7 @@
           type="text"
           id="input-notes"
           class="form-input"
+          aria-label="Custom optimization goals or invariants"
           placeholder="e.g. Aim for O(1) auxiliary space or explain recursion call stack"
         />
       </div>
@@ -289,8 +292,8 @@
                   </div>
                 </div>
                 <div class="flex gap-xs">
-                  <button class="btn btn--primary btn--sm" onclick="loadSavedSnippet({{ s.id }})">Load</button>
-                  <button class="btn btn--danger btn--sm" onclick="deleteSavedSnippet({{ s.id }})">Delete</button>
+                  <button type="button" class="btn btn--primary btn--sm js-load-snippet" data-snippet-id="{{ s.id }}">Load</button>
+                  <button type="button" class="btn btn--danger btn--sm js-delete-snippet" data-snippet-id="{{ s.id }}">Delete</button>
                 </div>
               </div>
             {% endfor %}
@@ -353,6 +356,23 @@ document.addEventListener('DOMContentLoaded', () => {
   } else {
     updateLineNumbers();
     updateCursorPos();
+  }
+
+  const savedSnippetsContainer = document.getElementById('saved-snippets-container');
+  if (savedSnippetsContainer) {
+    savedSnippetsContainer.addEventListener('click', (e) => {
+      const loadBtn = e.target.closest('.js-load-snippet');
+      if (loadBtn) {
+        const snippetId = Number(loadBtn.dataset.snippetId);
+        if (snippetId) loadSavedSnippet(snippetId);
+        return;
+      }
+      const deleteBtn = e.target.closest('.js-delete-snippet');
+      if (deleteBtn) {
+        const snippetId = Number(deleteBtn.dataset.snippetId);
+        if (snippetId) deleteSavedSnippet(snippetId);
+      }
+    });
   }
 });
 
@@ -865,42 +885,97 @@ function escapeHtml(text) {
 async function refreshSnippetsList() {
   try {
     const resp = await fetch('/api/codelab/snippets');
+    if (!resp.ok) throw new Error('Failed to fetch snippets');
     const data = await resp.json();
     const countEl = document.getElementById('snippet-count');
     const container = document.getElementById('saved-snippets-container');
+    if (!container) return;
 
     if (data.snippets && data.snippets.length > 0) {
-      if (countEl) countEl.textContent = data.snippets.length;
-      container.innerHTML = `
-        <div class="flex flex-col gap-sm">
-          ${data.snippets.map(s => `
-            <div class="viva-item flex items-center justify-between" id="snippet-row-${s.id}">
-              <div>
-                <div style="font-weight: var(--weight-semibold); color: var(--text-primary); font-size: var(--text-sm);">
-                  ${escapeHtml(s.title)}
-                </div>
-                <div style="font-size: var(--text-xs); color: var(--text-muted); margin-top: 2px;">
-                  <span class="badge badge--sm badge--lime" style="font-size: 0.65rem;">${escapeHtml(s.language).toUpperCase()}</span>
-                  ${s.notes ? ` • ${escapeHtml(s.notes.substring(0, 45))}` : ''}
-                </div>
-              </div>
-              <div class="flex gap-xs">
-                <button class="btn btn--primary btn--sm" onclick="loadSavedSnippet(${s.id})">Load</button>
-                <button class="btn btn--danger btn--sm" onclick="deleteSavedSnippet(${s.id})">Delete</button>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      `;
+      if (countEl) countEl.textContent = String(data.snippets.length);
+
+      const listEl = document.createElement('div');
+      listEl.className = 'flex flex-col gap-sm';
+
+      data.snippets.forEach(s => {
+        const row = document.createElement('div');
+        row.className = 'viva-item flex items-center justify-between';
+        row.id = `snippet-row-${Number(s.id)}`;
+
+        const infoCol = document.createElement('div');
+
+        const titleEl = document.createElement('div');
+        titleEl.style.fontWeight = 'var(--weight-semibold)';
+        titleEl.style.color = 'var(--text-primary)';
+        titleEl.style.fontSize = 'var(--text-sm)';
+        titleEl.textContent = s.title || '';
+
+        const metaEl = document.createElement('div');
+        metaEl.style.fontSize = 'var(--text-xs)';
+        metaEl.style.color = 'var(--text-muted)';
+        metaEl.style.marginTop = '2px';
+
+        const langBadge = document.createElement('span');
+        langBadge.className = 'badge badge--sm badge--lime';
+        langBadge.style.fontSize = '0.65rem';
+        langBadge.textContent = String(s.language || '').toUpperCase();
+        metaEl.appendChild(langBadge);
+
+        if (s.notes) {
+          metaEl.appendChild(document.createTextNode(` • ${String(s.notes).substring(0, 45)}`));
+        }
+
+        infoCol.appendChild(titleEl);
+        infoCol.appendChild(metaEl);
+
+        const actionsCol = document.createElement('div');
+        actionsCol.className = 'flex gap-xs';
+
+        const loadBtn = document.createElement('button');
+        loadBtn.type = 'button';
+        loadBtn.className = 'btn btn--primary btn--sm js-load-snippet';
+        loadBtn.dataset.snippetId = String(s.id);
+        loadBtn.textContent = 'Load';
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'btn btn--danger btn--sm js-delete-snippet';
+        deleteBtn.dataset.snippetId = String(s.id);
+        deleteBtn.textContent = 'Delete';
+
+        actionsCol.appendChild(loadBtn);
+        actionsCol.appendChild(deleteBtn);
+
+        row.appendChild(infoCol);
+        row.appendChild(actionsCol);
+        listEl.appendChild(row);
+      });
+
+      container.replaceChildren(listEl);
     } else {
       if (countEl) countEl.textContent = '0';
-      container.innerHTML = `
-        <div class="empty-state" style="padding: var(--space-xl) 0;">
-          <div class="empty-state__icon">📂</div>
-          <div class="empty-state__title">No Saved Snippets Yet</div>
-          <div class="empty-state__text">Write or load code in the editor, then click "Save Snippet" to store it here.</div>
-        </div>
-      `;
+
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'empty-state';
+      emptyEl.style.padding = 'var(--space-xl) 0';
+
+      const iconEl = document.createElement('div');
+      iconEl.className = 'empty-state__icon';
+      iconEl.textContent = '📂';
+
+      const emptyTitle = document.createElement('div');
+      emptyTitle.className = 'empty-state__title';
+      emptyTitle.textContent = 'No Saved Snippets Yet';
+
+      const emptyText = document.createElement('div');
+      emptyText.className = 'empty-state__text';
+      emptyText.textContent = 'Write or load code in the editor, then click "Save Snippet" to store it here.';
+
+      emptyEl.appendChild(iconEl);
+      emptyEl.appendChild(emptyTitle);
+      emptyEl.appendChild(emptyText);
+
+      container.replaceChildren(emptyEl);
     }
   } catch (err) {
     console.error('Failed to load snippets', err);
