@@ -15,9 +15,9 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, PlainTextResponse
-from fastapi.templating import Jinja2Templates
 
 from app.database import Practical
+from app.templating import templates
 from app.schemas import (
     BatchDeleteRequest,
     PracticalGenerateRequest,
@@ -37,7 +37,6 @@ from app.services.practical_service import (
 
 logger = logging.getLogger("labmate.practical_router")
 router = APIRouter(tags=["practical"])
-templates = Jinja2Templates(directory="app/templates")
 
 
 def _sanitize_filename_part(value: str | None, fallback: str, max_len: int = 80) -> str:

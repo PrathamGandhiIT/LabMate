@@ -27,7 +27,7 @@
   </span>
   {% for preset in presets %}
     <button class="preset-chip" onclick="loadPreset('{{ preset.id }}')" id="chip-{{ preset.id }}">
-      <span>⚡</span> {{ preset.title }} <small style="opacity: 0.7;">({{ preset.language|upper }})</small>
+      <span>⚡</span> {{ preset.title }} <small style="color: var(--text-muted);">({{ preset.language|upper }})</small>
     </button>
   {% endfor %}
 </div>

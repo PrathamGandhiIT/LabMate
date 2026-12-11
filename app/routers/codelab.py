@@ -7,7 +7,6 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
@@ -20,10 +19,10 @@ from app.services.gemini_service import (
     GeminiTimeoutError,
     GeminiUnreachableError,
 )
+from app.templating import templates
 
 logger = logging.getLogger("labmate.codelab")
 router = APIRouter(tags=["codelab"])
-templates = Jinja2Templates(directory="app/templates")
 
 
 # ---------------------------------------------------------------------------

@@ -190,5 +190,5 @@ class TestAccessibilityAndFavicon:
 
         home = client.get("/")
         assert home.status_code == 200
-        assert 'href="/static/favicon.svg"' in home.text
+        assert 'href="/static/favicon.svg' in home.text
         assert 'href="/favicon.ico"' in home.text

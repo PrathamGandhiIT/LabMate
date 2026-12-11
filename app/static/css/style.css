@@ -31,7 +31,7 @@
   /* Text */
   --text-primary: #F5F5F5;
   --text-secondary: #A0A0A0;
-  --text-muted: #666666;
+  --text-muted: #8E8E8E;
   --text-inverse: #050505;
 
   /* Accent colours */
@@ -713,7 +713,7 @@ img {
 .empty-state__icon {
   font-size: 3rem;
   margin-bottom: var(--space-md);
-  opacity: 0.3;
+  color: var(--text-muted);
 }
 
 .empty-state__title {
@@ -1597,7 +1597,7 @@ img {
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 22px;
-  color: #4b5563;
+  color: var(--text-muted);
   text-align: right;
   user-select: none;
   box-sizing: border-box;
@@ -1654,7 +1654,7 @@ img {
   border-top: 1px solid #181a24;
   font-family: var(--font-mono);
   font-size: 0.7rem;
-  color: #6b7280;
+  color: var(--text-muted);
   user-select: none;
 }
 
