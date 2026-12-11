@@ -38,7 +38,14 @@ def get_db(request: Request) -> Session:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database not initialized",
         )
-    db = factory()
+    try:
+        db = factory()
+    except Exception as exc:
+        logger.exception("Failed to create database session: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Database connection failed due to an internal error.",
+        ) from exc
     try:
         yield db
     finally:
@@ -297,25 +304,28 @@ async def analyze_code(request: Request, req: CodeLabRequest) -> dict[str, Any]:
             detail="Google Gemini API is unreachable. Check your internet connection or API key.",
         ) from exc
     except GeminiModelMissingError as exc:
+        logger.error("Code Lab Gemini model missing: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(exc),
+            detail="Configured AI model is unavailable. Check GEMINI_MODEL in .env.",
         ) from exc
     except GeminiTimeoutError as exc:
+        logger.error("Code Lab Gemini timeout: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
             detail="AI generation timed out. Try with a smaller code block.",
         ) from exc
     except GeminiError as exc:
+        logger.error("Code Lab Gemini error: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"AI service error: {exc}",
+            detail="AI service failed to analyze code. Please try again.",
         ) from exc
     except Exception as exc:
         logger.exception("Unexpected error in Code Lab analysis: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Analysis failed: {exc}",
+            detail="Code analysis failed due to an internal error.",
         ) from exc
 
 
@@ -326,80 +336,114 @@ async def analyze_code(request: Request, req: CodeLabRequest) -> dict[str, Any]:
 @router.get("/api/codelab/snippets")
 async def list_snippets(db: Session = Depends(get_db)):
     """List all saved code snippets."""
-    snippets = (
-        db.execute(select(CodeSnippet).order_by(desc(CodeSnippet.updated_at)))
-        .scalars()
-        .all()
-    )
-    return {
-        "success": True,
-        "snippets": [
-            {
-                "id": s.id,
-                "title": s.title,
-                "language": s.language,
-                "code": s.code,
-                "notes": s.notes,
-                "created_at": s.created_at.isoformat() if s.created_at else "",
-                "updated_at": s.updated_at.isoformat() if s.updated_at else "",
-            }
-            for s in snippets
-        ],
-    }
+    try:
+        snippets = (
+            db.execute(select(CodeSnippet).order_by(desc(CodeSnippet.updated_at)))
+            .scalars()
+            .all()
+        )
+        return {
+            "success": True,
+            "snippets": [
+                {
+                    "id": s.id,
+                    "title": s.title,
+                    "language": s.language,
+                    "code": s.code,
+                    "notes": s.notes,
+                    "created_at": s.created_at.isoformat() if s.created_at else "",
+                    "updated_at": s.updated_at.isoformat() if s.updated_at else "",
+                }
+                for s in snippets
+            ],
+        }
+    except Exception as exc:
+        logger.exception("Failed to list code snippets: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to load saved snippets due to an internal database error.",
+        ) from exc
 
 
 @router.post("/api/codelab/snippets", response_model=CodeSnippetResponse)
 async def save_snippet(req: CodeSnippetCreate, db: Session = Depends(get_db)):
     """Save or create a new code snippet."""
-    snippet = CodeSnippet(
-        title=req.title,
-        language=req.language,
-        code=req.code,
-        notes=req.notes,
-    )
-    db.add(snippet)
-    db.commit()
-    db.refresh(snippet)
-    return CodeSnippetResponse(
-        id=snippet.id,
-        title=snippet.title,
-        language=snippet.language,
-        code=snippet.code,
-        notes=snippet.notes,
-        created_at=snippet.created_at.isoformat() if snippet.created_at else "",
-        updated_at=snippet.updated_at.isoformat() if snippet.updated_at else "",
-    )
+    try:
+        snippet = CodeSnippet(
+            title=req.title,
+            language=req.language,
+            code=req.code,
+            notes=req.notes,
+        )
+        db.add(snippet)
+        db.commit()
+        db.refresh(snippet)
+        return CodeSnippetResponse(
+            id=snippet.id,
+            title=snippet.title,
+            language=snippet.language,
+            code=snippet.code,
+            notes=snippet.notes,
+            created_at=snippet.created_at.isoformat() if snippet.created_at else "",
+            updated_at=snippet.updated_at.isoformat() if snippet.updated_at else "",
+        )
+    except Exception as exc:
+        db.rollback()
+        logger.exception("Failed to save code snippet: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to save code snippet due to an internal database error.",
+        ) from exc
 
 
 @router.get("/api/codelab/snippets/{snippet_id}", response_model=CodeSnippetResponse)
 async def get_snippet(snippet_id: int, db: Session = Depends(get_db)):
     """Get a saved snippet by id."""
-    snippet = db.get(CodeSnippet, snippet_id)
-    if not snippet:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Snippet #{snippet_id} not found",
+    try:
+        snippet = db.get(CodeSnippet, snippet_id)
+        if not snippet:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Snippet #{snippet_id} not found",
+            )
+        return CodeSnippetResponse(
+            id=snippet.id,
+            title=snippet.title,
+            language=snippet.language,
+            code=snippet.code,
+            notes=snippet.notes,
+            created_at=snippet.created_at.isoformat() if snippet.created_at else "",
+            updated_at=snippet.updated_at.isoformat() if snippet.updated_at else "",
         )
-    return CodeSnippetResponse(
-        id=snippet.id,
-        title=snippet.title,
-        language=snippet.language,
-        code=snippet.code,
-        notes=snippet.notes,
-        created_at=snippet.created_at.isoformat() if snippet.created_at else "",
-        updated_at=snippet.updated_at.isoformat() if snippet.updated_at else "",
-    )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Failed to retrieve snippet %d: %s", snippet_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve snippet due to an internal database error.",
+        ) from exc
 
 
 @router.delete("/api/codelab/snippets/{snippet_id}")
 async def delete_snippet(snippet_id: int, db: Session = Depends(get_db)):
     """Delete a snippet by id."""
-    snippet = db.get(CodeSnippet, snippet_id)
-    if not snippet:
+    try:
+        snippet = db.get(CodeSnippet, snippet_id)
+        if not snippet:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Snippet #{snippet_id} not found",
+            )
+        db.delete(snippet)
+        db.commit()
+        return {"success": True, "message": f"Snippet #{snippet_id} deleted"}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        db.rollback()
+        logger.exception("Failed to delete snippet %d: %s", snippet_id, exc)
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Snippet #{snippet_id} not found",
-        )
-    db.delete(snippet)
-    db.commit()
-    return {"success": True, "message": f"Snippet #{snippet_id} deleted"}
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to delete snippet due to an internal database error.",
+        ) from exc

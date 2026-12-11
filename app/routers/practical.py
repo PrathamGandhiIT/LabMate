@@ -10,6 +10,7 @@ Handles:
 
 import json
 import logging
+import re
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
@@ -39,6 +40,39 @@ router = APIRouter(tags=["practical"])
 templates = Jinja2Templates(directory="app/templates")
 
 
+def _sanitize_filename_part(value: str | None, fallback: str, max_len: int = 80) -> str:
+    """Sanitize a string for safe inclusion in a Content-Disposition filename."""
+    if not value:
+        return fallback
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", value.strip())
+    cleaned = re.sub(r"\.{2,}", "_", cleaned)
+    cleaned = re.sub(r"_+", "_", cleaned).strip("._-")
+    if not cleaned:
+        return fallback
+    return cleaned[:max_len].rstrip("._-") or fallback
+
+
+def _build_export_filename(
+    practical_number: str | None,
+    practical_id: int,
+    subject: str | None,
+    ext: str,
+) -> str:
+    """Build a safe export filename free of header or path injection characters."""
+    num_part = _sanitize_filename_part(practical_number, str(practical_id), max_len=24)
+    subj_part = _sanitize_filename_part(subject, "Subject", max_len=60)
+    return f"Practical_{num_part}_{subj_part}.{ext}"
+
+
+def _parse_sections_json(raw: str | None) -> dict[str, str]:
+    """Parse stored practical sections JSON safely."""
+    try:
+        parsed = json.loads(raw or "{}")
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
 # ---------------------------------------------------------------------------
 # UI Page
 # ---------------------------------------------------------------------------
@@ -60,7 +94,7 @@ async def practical_studio_page(request: Request, edit_id: Optional[int] = Query
                         "title": row.title,
                         "question": row.question,
                         "language": row.language,
-                        "sections": json.loads(row.sections_json or "{}"),
+                        "sections": _parse_sections_json(row.sections_json),
                     }
         except Exception as exc:
             logger.warning("Could not pre-load practical id=%s: %s", edit_id, exc)
@@ -185,7 +219,7 @@ async def generate_practical(
         logger.error("Gemini model missing: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
+            detail="Configured AI model is unavailable. Check GEMINI_MODEL in .env.",
         ) from exc
     except GeminiTimeoutError as exc:
         logger.error("Gemini timed out during practical generation: %s", exc)
@@ -197,13 +231,13 @@ async def generate_practical(
         logger.error("Gemini generation error: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail="AI generation failed. Please try again.",
         ) from exc
     except Exception as exc:
         logger.exception("Unexpected error in practical generation: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"An unexpected error occurred: {exc}",
+            detail="An unexpected error occurred while generating the practical.",
         ) from exc
 
 
@@ -230,25 +264,34 @@ async def regenerate_section(
             "content": content,
         }
     except GeminiUnreachableError as exc:
+        logger.error("Gemini API unreachable during section regeneration: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Cannot connect to Gemini API. Check your API key in .env",
         ) from exc
+    except GeminiModelMissingError as exc:
+        logger.error("Gemini model missing during section regeneration: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Configured AI model is unavailable. Check GEMINI_MODEL in .env.",
+        ) from exc
     except GeminiTimeoutError as exc:
+        logger.error("Gemini timed out during section regeneration: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
             detail="Regeneration timed out. Please try again with simpler instructions.",
         ) from exc
     except GeminiError as exc:
+        logger.error("Gemini section regeneration error: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail="AI section regeneration failed. Please try again.",
         ) from exc
     except Exception as exc:
         logger.exception("Unexpected error regenerating section: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"An error occurred: {exc}",
+            detail="An unexpected error occurred while regenerating the section.",
         ) from exc
 
 
@@ -284,7 +327,7 @@ async def save_practical(request: Request, payload: PracticalSaveRequest):
         logger.exception("Failed to save practical: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Database error while saving practical: {exc}",
+            detail="Failed to save practical due to an internal database error.",
         ) from exc
 
 
@@ -354,7 +397,7 @@ async def list_practicals(
         logger.exception("Failed to list practicals: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to query practicals: {exc}",
+            detail="Failed to load practicals due to an internal database error.",
         ) from exc
 
 
@@ -377,7 +420,7 @@ async def get_practical(request: Request, practical_id: int):
                 "title": p.title,
                 "question": p.question,
                 "language": p.language,
-                "sections": json.loads(p.sections_json or "{}"),
+                "sections": _parse_sections_json(p.sections_json),
                 "created_at": p.created_at.isoformat() if p.created_at else "",
                 "updated_at": p.updated_at.isoformat() if p.updated_at else "",
             }
@@ -387,7 +430,7 @@ async def get_practical(request: Request, practical_id: int):
         logger.exception("Failed to retrieve practical %d: %s", practical_id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail="Failed to retrieve practical due to an internal error.",
         ) from exc
 
 
@@ -426,7 +469,7 @@ async def update_practical(
         logger.exception("Failed to update practical %d: %s", practical_id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail="Failed to update practical due to an internal database error.",
         ) from exc
 
 
@@ -451,7 +494,7 @@ async def delete_practical(request: Request, practical_id: int):
         logger.exception("Failed to delete practical %d: %s", practical_id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail="Failed to delete practical due to an internal database error.",
         ) from exc
 
 
@@ -491,7 +534,7 @@ async def duplicate_practical(request: Request, practical_id: int):
         logger.exception("Failed to duplicate practical %d: %s", practical_id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail="Failed to duplicate practical due to an internal database error.",
         ) from exc
 
 
@@ -518,7 +561,7 @@ async def batch_delete_practicals(request: Request, payload: BatchDeleteRequest)
         logger.exception("Failed to batch delete practicals: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail="Failed to delete selected practicals due to an internal database error.",
         ) from exc
 
 
@@ -543,7 +586,7 @@ async def export_practical(
                     detail="Practical not found",
                 )
 
-            sections = json.loads(p.sections_json or "{}")
+            sections = _parse_sections_json(p.sections_json)
 
             if format == "json":
                 export_data = {
@@ -558,7 +601,7 @@ async def export_practical(
                     "updated_at": p.updated_at.isoformat() if p.updated_at else "",
                 }
                 content = json.dumps(export_data, indent=2)
-                filename = f"Practical_{p.practical_number or p.id}_{p.subject.replace(' ', '_')}.json"
+                filename = _build_export_filename(p.practical_number, p.id, p.subject, "json")
                 media_type = "application/json; charset=utf-8"
             elif format == "markdown":
                 title_prefix = f"Practical #{p.practical_number}: " if p.practical_number else ""
@@ -576,7 +619,7 @@ async def export_practical(
                         lines.append(f"{sections[key]}\n\n")
 
                 content = "\n".join(lines)
-                filename = f"Practical_{p.practical_number or p.id}_{p.subject.replace(' ', '_')}.md"
+                filename = _build_export_filename(p.practical_number, p.id, p.subject, "md")
                 media_type = "text/markdown; charset=utf-8"
             else:
                 title_prefix = f"Practical #{p.practical_number}: " if p.practical_number else ""
@@ -598,7 +641,7 @@ async def export_practical(
                         lines.append("\n" + "-" * 40 + "\n")
 
                 content = "\n".join(lines)
-                filename = f"Practical_{p.practical_number or p.id}_{p.subject.replace(' ', '_')}.txt"
+                filename = _build_export_filename(p.practical_number, p.id, p.subject, "txt")
                 media_type = "text/plain; charset=utf-8"
 
             return Response(
@@ -612,7 +655,7 @@ async def export_practical(
         logger.exception("Failed to export practical %d: %s", practical_id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail="Failed to export practical due to an internal error.",
         ) from exc
 
 
@@ -628,7 +671,7 @@ async def print_practical_view(request: Request, practical_id: int):
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Practical not found",
                 )
-            sections = json.loads(p.sections_json or "{}")
+            sections = _parse_sections_json(p.sections_json)
             return templates.TemplateResponse(
                 request,
                 "practical_print.html",
@@ -644,5 +687,5 @@ async def print_practical_view(request: Request, practical_id: int):
         logger.exception("Failed to render print view for %d: %s", practical_id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail="Failed to render printable view due to an internal error.",
         ) from exc

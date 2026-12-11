@@ -314,8 +314,42 @@ function syncPillState(checkbox) {
   }
 }
 
-// Initialize preloaded practical if any
+// Initialize preloaded practical if any and wire section action delegation
 document.addEventListener('DOMContentLoaded', () => {
+  const sectionsContainer = document.getElementById('sections-container');
+  if (sectionsContainer) {
+    sectionsContainer.addEventListener('click', (e) => {
+      const copyCodeBtn = e.target.closest('.js-copy-code-btn');
+      if (copyCodeBtn) {
+        const codeEl = copyCodeBtn.closest('.code-box')?.querySelector('pre code');
+        if (codeEl) {
+          copyToClipboard(codeEl.textContent || '');
+        }
+        return;
+      }
+
+      const actionBtn = e.target.closest('[data-action]');
+      if (!actionBtn) return;
+
+      const card = actionBtn.closest('.studio-section-card');
+      const key = actionBtn.dataset.sectionKey || card?.dataset.sectionKey;
+      if (!key) return;
+
+      const action = actionBtn.dataset.action;
+      if (action === 'copy-section') {
+        copySection(key);
+      } else if (action === 'toggle-edit') {
+        toggleEditSection(key);
+      } else if (action === 'toggle-regen') {
+        toggleRegenInput(key);
+      } else if (action === 'submit-regen') {
+        submitRegenerate(key);
+      } else if (action === 'save-edit') {
+        saveEditedSection(key);
+      }
+    });
+  }
+
   const preloadedScript = document.getElementById('preloaded-practical-data');
   if (preloadedScript) {
     try {
@@ -467,48 +501,50 @@ function renderPracticalPreview() {
     navContainer.appendChild(pill);
 
     // Build section card
+    const safeKey = escapeHtml(key);
     const card = document.createElement('div');
     card.className = 'studio-section-card';
-    card.id = `sec-${key}`;
+    card.id = `sec-${safeKey}`;
+    card.dataset.sectionKey = key;
 
     card.innerHTML = `
       <div class="studio-section-header">
         <div class="studio-section-title-wrap">
-          <span class="studio-section-icon">${meta.icon}</span>
+          <span class="studio-section-icon">${escapeHtml(meta.icon)}</span>
           <span class="studio-section-name">${escapeHtml(meta.title)}</span>
         </div>
         <div class="studio-section-actions">
-          <button type="button" class="btn btn--ghost btn--sm" onclick="copySection('${key}')">
+          <button type="button" class="btn btn--ghost btn--sm" data-action="copy-section">
             <span>📋</span> Copy
           </button>
-          <button type="button" class="btn btn--secondary btn--sm" onclick="toggleEditSection('${key}')" id="edit-btn-${key}">
+          <button type="button" class="btn btn--secondary btn--sm" data-action="toggle-edit" id="edit-btn-${safeKey}">
             <span>✏️</span> Edit
           </button>
-          <button type="button" class="btn btn--secondary btn--sm" onclick="toggleRegenInput('${key}')" id="regen-btn-${key}">
+          <button type="button" class="btn btn--secondary btn--sm" data-action="toggle-regen" id="regen-btn-${safeKey}">
             <span>🔄</span> Regenerate
           </button>
         </div>
       </div>
 
       <!-- Regenerate Prompt Box (hidden by default) -->
-      <div id="regen-box-${key}" class="regen-input-box" style="display:none; margin: var(--space-md) var(--space-lg) 0;">
-        <input type="text" id="regen-prompt-${key}" placeholder="Custom instructions (e.g. 'Use recursion', 'Add comments', 'Make more concise')" />
-        <button type="button" class="btn btn--orange btn--sm" onclick="submitRegenerate('${key}')">Go</button>
-        <button type="button" class="btn btn--ghost btn--sm" onclick="toggleRegenInput('${key}')">✕</button>
+      <div id="regen-box-${safeKey}" class="regen-input-box" style="display:none; margin: var(--space-md) var(--space-lg) 0;">
+        <input type="text" id="regen-prompt-${safeKey}" placeholder="Custom instructions (e.g. 'Use recursion', 'Add comments', 'Make more concise')" />
+        <button type="button" class="btn btn--orange btn--sm" data-action="submit-regen">Go</button>
+        <button type="button" class="btn btn--ghost btn--sm" data-action="toggle-regen">✕</button>
       </div>
 
       <!-- Section Body Display -->
-      <div class="studio-section-body" id="body-display-${key}">
+      <div class="studio-section-body" id="body-display-${safeKey}">
         ${formatSectionContent(key, content)}
       </div>
 
       <!-- Inline Edit Container (hidden by default) -->
-      <div class="studio-section-body" id="body-edit-${key}" style="display:none;">
+      <div class="studio-section-body" id="body-edit-${safeKey}" style="display:none;">
         <div class="section-edit-container">
-          <textarea id="edit-textarea-${key}">${escapeHtml(content)}</textarea>
+          <textarea id="edit-textarea-${safeKey}">${escapeHtml(content)}</textarea>
           <div class="section-edit-actions">
-            <button type="button" class="btn btn--ghost btn--sm" onclick="toggleEditSection('${key}')">Cancel</button>
-            <button type="button" class="btn btn--primary btn--sm" onclick="saveEditedSection('${key}')">Save Changes</button>
+            <button type="button" class="btn btn--ghost btn--sm" data-action="toggle-edit">Cancel</button>
+            <button type="button" class="btn btn--primary btn--sm" data-action="save-edit">Save Changes</button>
           </div>
         </div>
       </div>
@@ -534,7 +570,7 @@ function formatSectionContent(key, text) {
       <div class="code-box">
         <div class="code-box-header">
           <span>${escapeHtml(currentPractical.language || 'Code')}</span>
-          <button type="button" class="btn btn--ghost btn--sm" style="padding: 2px 8px; font-size: 11px;" onclick="copyToClipboard(decodeURIComponent('${encodeURIComponent(codeText)}'))">Copy Code</button>
+          <button type="button" class="btn btn--ghost btn--sm js-copy-code-btn" style="padding: 2px 8px; font-size: 11px;">Copy Code</button>
         </div>
         <pre><code>${escapeHtml(codeText)}</code></pre>
       </div>

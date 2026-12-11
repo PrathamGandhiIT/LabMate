@@ -180,7 +180,7 @@
             </div>
           </div>
 
-          <button class="action-icon-btn action-icon-btn--danger" onclick="confirmDeleteSingle({{ p.id }}, '{{ p.title|escape }}')" title="Delete practical">🗑️</button>
+          <button type="button" class="action-icon-btn action-icon-btn--danger js-delete-practical-btn" data-id="{{ p.id }}" data-title="{{ p.title }}" title="Delete practical">🗑️</button>
         </div>
       </div>
     </div>
@@ -243,7 +243,7 @@
               <a href="/practical-studio?edit_id={{ p.id }}" class="action-icon-btn" title="Edit">✏️</a>
               <a href="/practicals/{{ p.id }}/print" target="_blank" class="action-icon-btn" title="Print / PDF">🖨️</a>
               <button class="action-icon-btn" onclick="duplicatePractical({{ p.id }})" title="Duplicate">📑</button>
-              <button class="action-icon-btn action-icon-btn--danger" onclick="confirmDeleteSingle({{ p.id }}, '{{ p.title|escape }}')" title="Delete">🗑️</button>
+              <button type="button" class="action-icon-btn action-icon-btn--danger js-delete-practical-btn" data-id="{{ p.id }}" data-title="{{ p.title }}" title="Delete">🗑️</button>
             </div>
           </td>
         </tr>
@@ -560,8 +560,17 @@ function initEventListeners() {
     confirmSingleBtn.addEventListener('click', executeSingleDelete);
   }
 
-  // Global click closes dropdowns
+  // Global click closes dropdowns and handles delegated delete buttons
   document.addEventListener('click', (e) => {
+    const deleteBtn = e.target.closest('.js-delete-practical-btn');
+    if (deleteBtn) {
+      const id = parseInt(deleteBtn.dataset.id, 10);
+      if (id) {
+        confirmDeleteSingle(id, deleteBtn.dataset.title || '');
+      }
+      return;
+    }
+
     if (!e.target.closest('.action-dropdown')) {
       closeAllDropdowns();
     }
@@ -824,6 +833,46 @@ async function duplicatePractical(id) {
 // Preview Modal
 // ---------------------------------------------------------------------
 
+function buildPreviewSectionBlock(titleText, contentText, copyLabel, isCode, isQuestion) {
+  const block = document.createElement('div');
+  block.className = 'preview-section-block';
+
+  const header = document.createElement('div');
+  header.className = 'preview-section-header';
+
+  const titleEl = document.createElement('span');
+  titleEl.className = 'preview-section-title';
+  titleEl.textContent = titleText;
+
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'copy-mini-btn';
+  copyBtn.textContent = copyLabel;
+  copyBtn.addEventListener('click', () => copyText(contentText));
+
+  header.appendChild(titleEl);
+  header.appendChild(copyBtn);
+  block.appendChild(header);
+
+  if (isCode) {
+    const pre = document.createElement('pre');
+    pre.className = 'preview-code-block';
+    pre.textContent = contentText;
+    block.appendChild(pre);
+  } else {
+    const body = document.createElement('div');
+    body.className = 'preview-section-content';
+    if (isQuestion) {
+      body.style.color = 'var(--text-primary)';
+      body.style.fontWeight = '500';
+    }
+    body.textContent = contentText;
+    block.appendChild(body);
+  }
+
+  return block;
+}
+
 async function openPreview(id) {
   const modal = document.getElementById('preview-modal');
   const loading = document.getElementById('preview-loading');
@@ -832,7 +881,7 @@ async function openPreview(id) {
   modal.classList.add('open');
   loading.style.display = 'block';
   rendered.style.display = 'none';
-  rendered.innerHTML = '';
+  rendered.replaceChildren();
 
   // Setup header buttons
   document.getElementById('preview-btn-edit').href = `/practical-studio?edit_id=${id}`;
@@ -851,16 +900,10 @@ async function openPreview(id) {
     document.getElementById('preview-badge-num').textContent = p.practical_number ? `PR #${p.practical_number}` : `PR #${p.id}`;
     document.getElementById('preview-badge-lang').textContent = p.language || 'Standard';
 
-    // Render Question / Aim
-    let html = `
-      <div class="preview-section-block">
-        <div class="preview-section-header">
-          <span class="preview-section-title">Problem Statement</span>
-          <button class="copy-mini-btn" onclick="copyText(${JSON.stringify(p.question)})">Copy</button>
-        </div>
-        <div class="preview-section-content" style="color:var(--text-primary); font-weight:500;">${escapeHtml(p.question)}</div>
-      </div>
-    `;
+    const fragment = document.createDocumentFragment();
+    fragment.appendChild(
+      buildPreviewSectionBlock('Problem Statement', p.question || '', 'Copy', false, true)
+    );
 
     // Render structured sections
     const sections = p.sections || {};
@@ -868,24 +911,19 @@ async function openPreview(id) {
       if (sections[key] && sections[key].trim()) {
         const content = sections[key];
         const isCode = key === 'code' || key === 'output';
-
-        html += `
-          <div class="preview-section-block">
-            <div class="preview-section-header">
-              <span class="preview-section-title">${title}</span>
-              <button class="copy-mini-btn" onclick="copyText(${JSON.stringify(content)})">Copy ${isCode ? 'Code' : 'Section'}</button>
-            </div>
-            ${
-              isCode
-                ? `<pre class="preview-code-block">${escapeHtml(content)}</pre>`
-                : `<div class="preview-section-content">${escapeHtml(content)}</div>`
-            }
-          </div>
-        `;
+        fragment.appendChild(
+          buildPreviewSectionBlock(
+            title,
+            content,
+            `Copy ${isCode ? 'Code' : 'Section'}`,
+            isCode,
+            false
+          )
+        );
       }
     }
 
-    rendered.innerHTML = html;
+    rendered.replaceChildren(fragment);
     loading.style.display = 'none';
     rendered.style.display = 'block';
   } catch (err) {

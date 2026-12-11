@@ -47,8 +47,8 @@ class CodeLabService:
         except GeminiError:
             raise
         except Exception as exc:
-            logger.error("Code Lab generation failed: %s", exc)
-            raise GeminiGenerationError(f"Failed to process code: {exc}") from exc
+            logger.exception("Code Lab generation failed: %s", exc)
+            raise GeminiGenerationError("Failed to process code due to an internal error.") from exc
 
     def _get_system_instruction(self, mode: str, language: str) -> str:
         base = (
