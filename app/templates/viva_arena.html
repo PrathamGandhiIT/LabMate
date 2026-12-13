@@ -4,16 +4,512 @@
 
 {% block content %}
 <div class="page-header">
-  <h1 class="page-title">Viva Arena</h1>
-  <p class="page-subtitle">Prepare for practical viva exams with revision, rapid-fire Q&A, and mock sessions.</p>
-</div>
+  <div class="flex items-center justify-between flex-wrap gap-md">
+    <div>
+      <h1 class="page-title">Viva Arena</h1>
+      <p class="page-subtitle">Practice grounded oral practical examinations with conceptual AI evaluation and progress tracking.</p>
+    </div>
 
-<div class="card">
-  <div class="empty-state">
-    <div class="empty-state__icon">🎯</div>
-    <div class="empty-state__title">Viva Arena</div>
-    <div class="empty-state__text">Quick revision, rapid-fire viva, and mock viva sessions are coming in Milestone 4.</div>
-    <span class="coming-soon__badge mt-md">🚧 Coming in Milestone 4</span>
+    <div class="viva-header-actions" role="tablist" aria-label="Viva Arena views">
+      <button type="button" class="viva-tab-btn active" id="tab-viva-setup" role="tab" aria-selected="true">
+        <span>🎯</span> New Viva Setup
+      </button>
+      <button type="button" class="viva-tab-btn" id="tab-viva-exam" role="tab" aria-selected="false" style="display: none;">
+        <span>📝</span> Active Session
+      </button>
+      <button type="button" class="viva-tab-btn" id="tab-viva-history" role="tab" aria-selected="false">
+        <span>📊</span> Viva History (<span id="viva-history-count">{{ history|length }}</span>)
+      </button>
+    </div>
   </div>
 </div>
+
+<!-- ===================================================================
+     VIEW 1: Setup & Configuration
+     =================================================================== -->
+<section id="viva-setup-view">
+  <div id="viva-setup-error" class="viva-error-banner" role="alert" style="display: none;"></div>
+
+  <div class="viva-setup-grid">
+    <!-- Left Column: Practical or Custom Topic Selection -->
+    <div class="card">
+      <div class="card__header">
+        <div>
+          <h2 class="card__title">1. Select Practical or Topic</h2>
+          <p class="card__subtitle">Ground questions in a saved practical or enter a custom topic</p>
+        </div>
+        <div class="segmented-control" id="viva-source-toggle" role="group" aria-label="Viva topic source">
+          <button type="button" class="segmented-option {% if practicals %}active{% endif %}" data-source="practical" id="src-btn-practical">
+            Saved Practical
+          </button>
+          <button type="button" class="segmented-option {% if not practicals %}active{% endif %}" data-source="custom" id="src-btn-custom">
+            Custom Topic
+          </button>
+        </div>
+      </div>
+
+      <!-- Saved Practical Source -->
+      <div id="viva-source-practical" {% if not practicals %}style="display: none;"{% endif %}>
+        {% if practicals %}
+        <div class="form-group">
+          <label class="form-label" for="viva-practical-search">Filter Saved Practicals</label>
+          <input
+            type="text"
+            id="viva-practical-search"
+            class="form-input"
+            placeholder="Search by title, subject, or language..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="viva-practical-list" id="viva-practical-list" role="listbox" aria-label="Saved practicals list">
+          {% for p in practicals %}
+          <button
+            type="button"
+            class="viva-practical-option {% if loop.first %}selected{% endif %}"
+            data-practical-id="{{ p.id }}"
+            data-search="{{ (p.title ~ ' ' ~ p.subject ~ ' ' ~ (p.language or ''))|lower }}"
+            role="option"
+            aria-selected="{{ 'true' if loop.first else 'false' }}"
+          >
+            <div class="viva-practical-option__title">
+              {% if p.practical_number %}PR #{{ p.practical_number }} — {% endif %}{{ p.title }}
+            </div>
+            <div class="viva-practical-option__meta">
+              <span class="badge badge--orange">{{ p.subject }}</span>
+              {% if p.language %}
+              <span class="badge badge--lime">{{ p.language }}</span>
+              {% endif %}
+              <span>{{ p.section_keys|length }} section(s)</span>
+              {% if p.updated_at %}<span>• {{ p.updated_at }}</span>{% endif %}
+            </div>
+          </button>
+          {% endfor %}
+        </div>
+        <input type="hidden" id="selected-practical-id" value="{{ practicals[0].id if practicals else '' }}" />
+        {% else %}
+        <div class="empty-state" style="padding: var(--space-lg) 0;">
+          <div class="empty-state__icon">📂</div>
+          <div class="empty-state__title">No Saved Practicals Found</div>
+          <div class="empty-state__text">
+            Create a practical in Practical Studio, or switch to Custom Topic to start a viva right away.
+          </div>
+          <div class="flex gap-sm mt-md">
+            <a href="/practical-studio" class="btn btn--secondary btn--sm">Open Practical Studio</a>
+            <button type="button" class="btn btn--primary btn--sm" id="btn-switch-custom">Use Custom Topic</button>
+          </div>
+        </div>
+        <input type="hidden" id="selected-practical-id" value="" />
+        {% endif %}
+      </div>
+
+      <!-- Custom Topic Source -->
+      <div id="viva-source-custom" {% if practicals %}style="display: none;"{% endif %}>
+        <div class="form-group">
+          <label class="form-label" for="viva-custom-subject">Subject / Course *</label>
+          <input
+            type="text"
+            id="viva-custom-subject"
+            class="form-input"
+            placeholder="e.g. Data Structures & Algorithms"
+          />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="viva-custom-topic">Practical / Topic Name *</label>
+          <input
+            type="text"
+            id="viva-custom-topic"
+            class="form-input"
+            placeholder="e.g. Dijkstra's Shortest Path Algorithm using Min-Heap"
+          />
+        </div>
+        <div class="form-group mb-0">
+          <label class="form-label" for="viva-custom-context">Optional Reference Notes / Code</label>
+          <textarea
+            id="viva-custom-context"
+            class="form-textarea"
+            rows="5"
+            placeholder="Paste relevant code, algorithm steps, or specific concepts to focus the viva on..."
+          ></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Configuration & Launch -->
+    <div class="card">
+      <div class="card__header">
+        <div>
+          <h2 class="card__title">2. Configure Viva Session</h2>
+          <p class="card__subtitle">Choose difficulty, question categories, and length</p>
+        </div>
+        <span class="badge badge--violet">Gemini AI</span>
+      </div>
+
+      <!-- Difficulty -->
+      <div class="form-group">
+        <span class="form-label" id="viva-difficulty-label">Difficulty Level</span>
+        <div class="segmented-control" id="viva-difficulty-group" role="radiogroup" aria-labelledby="viva-difficulty-label">
+          {% for key, label in difficulties.items() %}
+          <button
+            type="button"
+            class="segmented-option {% if key == 'mixed' %}active{% endif %}"
+            data-difficulty="{{ key }}"
+            role="radio"
+            aria-checked="{{ 'true' if key == 'mixed' else 'false' }}"
+          >
+            {{ label }}
+          </button>
+          {% endfor %}
+        </div>
+        <input type="hidden" id="viva-difficulty-value" value="mixed" />
+      </div>
+
+      <!-- Question Categories -->
+      <div class="form-group">
+        <div class="flex items-center justify-between mb-xs">
+          <span class="form-label" id="viva-categories-label" style="margin-bottom: 0;">Question Categories</span>
+          <div class="flex gap-sm">
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-cats-all" style="padding: 0; font-size: var(--text-xs);">All</button>
+            <span class="text-muted">|</span>
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-cats-clear" style="padding: 0; font-size: var(--text-xs);">Clear</button>
+          </div>
+        </div>
+        <div class="checkbox-group" id="viva-categories-group" role="group" aria-labelledby="viva-categories-label">
+          {% for key, label in categories.items() %}
+          {% set is_default = key in ['conceptual', 'implementation', 'code', 'output_prediction'] %}
+          <label class="checkbox-pill {% if is_default %}checked{% endif %}">
+            <input
+              type="checkbox"
+              name="viva_categories"
+              value="{{ key }}"
+              {% if is_default %}checked{% endif %}
+            />
+            <span>{{ label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Question Count -->
+      <div class="form-group">
+        <span class="form-label" id="viva-count-label">Number of Questions</span>
+        <div class="segmented-control" id="viva-count-group" role="radiogroup" aria-labelledby="viva-count-label">
+          {% for cnt in question_counts %}
+          <button
+            type="button"
+            class="segmented-option {% if cnt == 5 %}active{% endif %}"
+            data-count="{{ cnt }}"
+            role="radio"
+            aria-checked="{{ 'true' if cnt == 5 else 'false' }}"
+          >
+            {{ cnt }} Questions
+          </button>
+          {% endfor %}
+        </div>
+        <input type="hidden" id="viva-count-value" value="5" />
+      </div>
+
+      <div class="mt-lg">
+        <button type="button" class="btn btn--primary" id="viva-start-btn" style="width: 100%; padding: 12px;">
+          <span>🎯</span>
+          <span>Start Viva Examination</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================
+     VIEW 1B: Generation Loading State
+     =================================================================== -->
+<section id="viva-loading-view" class="card" style="display: none;">
+  <div class="loading-overlay">
+    <div class="spinner"></div>
+    <div style="text-align: center;">
+      <div style="font-weight: var(--weight-semibold); color: var(--text-primary); font-size: var(--text-md);" id="viva-loading-text">
+        Generating viva questions from your practical...
+      </div>
+      <div class="form-hint" style="margin-top: 6px;">
+        Creating non-repetitive, topic-grounded questions tailored to your configuration.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================
+     VIEW 2: Interactive Viva Session
+     =================================================================== -->
+<section id="viva-exam-view" style="display: none;">
+  <div class="viva-exam-header">
+    <div class="viva-exam-header__top">
+      <div>
+        <div class="flex items-center gap-sm flex-wrap mb-xs">
+          <span class="badge badge--orange" id="exam-badge-subject">Subject</span>
+          <span class="badge badge--violet" id="exam-badge-difficulty">Difficulty</span>
+          <span class="badge badge--lime" id="exam-badge-progress-pill">In Progress</span>
+        </div>
+        <h2 class="card__title" id="exam-session-title">Practical Title</h2>
+      </div>
+      <div class="flex gap-sm">
+        <button type="button" class="btn btn--danger btn--sm" id="viva-end-session-btn">
+          End Session
+        </button>
+      </div>
+    </div>
+
+    <div class="viva-progress-meta">
+      <span id="exam-question-counter">Question 1 of 5</span>
+      <span id="exam-answered-counter">0 of 5 answered</span>
+    </div>
+    <div class="viva-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="exam-progress-bar">
+      <div class="viva-progress-fill" id="exam-progress-fill" style="width: 0%;"></div>
+    </div>
+
+    <div class="viva-q-nav" id="exam-question-nav" aria-label="Question navigation"></div>
+  </div>
+
+  <div id="viva-exam-error" class="viva-error-banner" role="alert" style="display: none;"></div>
+
+  <div class="viva-question-card">
+    <div class="flex items-center justify-between flex-wrap gap-sm">
+      <div class="flex items-center gap-sm flex-wrap">
+        <span class="badge badge--lime" id="q-badge-number">Question 1</span>
+        <span class="badge badge--violet" id="q-badge-category">Conceptual</span>
+        <span class="badge badge--orange" id="q-badge-difficulty">Intermediate</span>
+        <span class="badge badge--muted" id="q-badge-topic">Topic</span>
+      </div>
+    </div>
+
+    <div class="viva-question-text" id="exam-question-text"></div>
+
+    <!-- Unanswered Form -->
+    <div id="exam-answer-form">
+      <div class="form-group">
+        <label class="form-label" for="viva-answer-input">Your Viva Answer</label>
+        <textarea
+          id="viva-answer-input"
+          class="form-textarea"
+          rows="5"
+          placeholder="Explain your answer clearly in your own words..."
+        ></textarea>
+        <div class="form-hint">
+          Your answer is evaluated conceptually—model answers are revealed only after you submit.
+        </div>
+      </div>
+
+      <div class="viva-exam-actions">
+        <div class="flex gap-sm">
+          <button type="button" class="btn btn--secondary btn--sm" id="viva-prev-btn">
+            ← Previous
+          </button>
+          <button type="button" class="btn btn--secondary btn--sm" id="viva-next-btn">
+            Next →
+          </button>
+        </div>
+        <button type="button" class="btn btn--primary" id="viva-submit-answer-btn">
+          Submit Answer
+        </button>
+      </div>
+    </div>
+
+    <!-- Post-Submission Evaluation Panel -->
+    <div id="exam-feedback-panel" class="viva-feedback-panel" style="display: none;">
+      <div class="viva-feedback-header">
+        <div>
+          <h3 class="card__title">Examiner Feedback</h3>
+          <p class="card__subtitle">Conceptual assessment and ideal viva response</p>
+        </div>
+        <div class="viva-score-pill" id="fb-score-pill">0 / 10</div>
+      </div>
+
+      <div class="viva-feedback-box">
+        <div class="viva-feedback-box__title">Your Submitted Answer</div>
+        <div class="viva-feedback-box__body" id="fb-student-answer"></div>
+      </div>
+
+      <div class="viva-feedback-grid">
+        <div class="viva-feedback-box">
+          <div class="viva-feedback-box__title">What You Got Right</div>
+          <div class="viva-feedback-box__body" id="fb-right"></div>
+        </div>
+        <div class="viva-feedback-box">
+          <div class="viva-feedback-box__title">Missing or Incorrect</div>
+          <div class="viva-feedback-box__body" id="fb-missing"></div>
+        </div>
+        <div class="viva-feedback-box">
+          <div class="viva-feedback-box__title">Suggested Improvements</div>
+          <div class="viva-feedback-box__body" id="fb-improvements"></div>
+        </div>
+        <div class="viva-feedback-box">
+          <div class="viva-feedback-box__title">Ideal Viva Answer</div>
+          <div class="viva-feedback-box__body" id="fb-ideal"></div>
+        </div>
+      </div>
+
+      <div class="viva-followup-box" id="fb-followup-wrap" style="display: none;">
+        <div class="viva-feedback-box__title" style="color: var(--accent-violet);">Examiner Follow-Up Prompt</div>
+        <div class="viva-feedback-box__body" id="fb-followup"></div>
+      </div>
+
+      <div class="viva-exam-actions">
+        <button type="button" class="btn btn--secondary btn--sm" id="viva-fb-prev-btn">
+          ← Previous Question
+        </button>
+        <div class="flex gap-sm">
+          <button type="button" class="btn btn--primary" id="viva-fb-next-btn">
+            Next Question →
+          </button>
+          <button type="button" class="btn btn--orange" id="viva-fb-finish-btn" style="display: none;">
+            Finish & View Summary
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================
+     VIEW 3: Session Summary & Review
+     =================================================================== -->
+<section id="viva-summary-view" style="display: none;">
+  <div class="card mb-lg">
+    <div class="card__header">
+      <div>
+        <div class="flex items-center gap-sm flex-wrap mb-xs">
+          <span class="badge badge--orange" id="summary-badge-subject">Subject</span>
+          <span class="badge badge--violet" id="summary-badge-difficulty">Difficulty</span>
+          <span class="badge badge--lime" id="summary-badge-result">Completed</span>
+        </div>
+        <h2 class="card__title" id="summary-title">Session Summary</h2>
+        <p class="card__subtitle" id="summary-date"></p>
+      </div>
+      <div class="flex gap-sm flex-wrap">
+        <button type="button" class="btn btn--secondary btn--sm" id="summary-back-history-btn">
+          ← Viva History
+        </button>
+        <button type="button" class="btn btn--primary btn--sm" id="summary-new-viva-btn">
+          🎯 Start New Viva
+        </button>
+      </div>
+    </div>
+
+    <div class="viva-metrics-grid">
+      <div class="viva-metric-card">
+        <div class="viva-metric-card__label">Average Score</div>
+        <div class="viva-metric-card__value text-lime" id="summary-avg-score">0 / 10</div>
+        <div class="viva-metric-card__sub" id="summary-attempted-avg">Attempted avg: 0 / 10</div>
+      </div>
+      <div class="viva-metric-card">
+        <div class="viva-metric-card__label">Overall Percentage</div>
+        <div class="viva-metric-card__value" id="summary-percentage">0%</div>
+        <div class="viva-metric-card__sub" id="summary-perf-label">Performance</div>
+      </div>
+      <div class="viva-metric-card">
+        <div class="viva-metric-card__label">Questions Attempted</div>
+        <div class="viva-metric-card__value" id="summary-attempted">0 / 0</div>
+        <div class="viva-metric-card__sub" id="summary-unanswered-note">0 unanswered</div>
+      </div>
+      <div class="viva-metric-card">
+        <div class="viva-metric-card__label">Assessment Breakdown</div>
+        <div class="viva-metric-card__value" id="summary-correct-count" style="font-size: var(--text-lg);">0 Correct</div>
+        <div class="viva-metric-card__sub" id="summary-breakdown-sub">0 Partial · 0 Incorrect</div>
+      </div>
+    </div>
+
+    <div class="viva-feedback-box mb-md">
+      <div class="viva-feedback-box__title">Performance Overview</div>
+      <div class="viva-feedback-box__body" id="summary-overview"></div>
+    </div>
+
+    <div class="viva-feedback-grid">
+      <div class="viva-feedback-box">
+        <div class="viva-feedback-box__title">Strongest Topics</div>
+        <div class="viva-feedback-box__body" id="summary-strongest"></div>
+      </div>
+      <div class="viva-feedback-box">
+        <div class="viva-feedback-box__title">Weakest Topics</div>
+        <div class="viva-feedback-box__body" id="summary-weakest"></div>
+      </div>
+      <div class="viva-feedback-box">
+        <div class="viva-feedback-box__title">Important Concepts to Revise</div>
+        <div class="viva-feedback-box__body" id="summary-revise"></div>
+      </div>
+      <div class="viva-feedback-box">
+        <div class="viva-feedback-box__title">Personalized Suggestions</div>
+        <div class="viva-feedback-box__body" id="summary-suggestions"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-header">
+    <div>
+      <h2 class="section-title">Question-by-Question Review</h2>
+      <p class="section-subtitle">Inspect your answers, examiner feedback, and model solutions</p>
+    </div>
+  </div>
+  <div id="summary-questions-review"></div>
+</section>
+
+<!-- ===================================================================
+     VIEW 4: Viva History & Progress Tracking
+     =================================================================== -->
+<section id="viva-history-view" style="display: none;">
+  <div class="viva-metrics-grid" id="history-stats-grid">
+    <div class="viva-metric-card">
+      <div class="viva-metric-card__label">Total Sessions</div>
+      <div class="viva-metric-card__value" id="hist-total-sessions">{{ history|length }}</div>
+    </div>
+    <div class="viva-metric-card">
+      <div class="viva-metric-card__label">Completed</div>
+      <div class="viva-metric-card__value text-lime" id="hist-completed-sessions">0</div>
+    </div>
+    <div class="viva-metric-card">
+      <div class="viva-metric-card__label">Average Percentage</div>
+      <div class="viva-metric-card__value" id="hist-avg-pct">—</div>
+    </div>
+    <div class="viva-metric-card">
+      <div class="viva-metric-card__label">Questions Attempted</div>
+      <div class="viva-metric-card__value" id="hist-total-attempted">0</div>
+    </div>
+  </div>
+
+  <div id="viva-history-container" class="viva-history-list"></div>
+</section>
+
+<!-- ===================================================================
+     MODALS: End Session & Delete History Confirm
+     =================================================================== -->
+<div class="confirm-modal" id="viva-end-modal">
+  <div class="confirm-dialog">
+    <h3 style="font-size: var(--text-lg); font-weight: 700; margin-bottom: 8px; color: var(--text-primary);">
+      End Viva Session?
+    </h3>
+    <p id="viva-end-modal-text" style="font-size: var(--text-sm); color: var(--text-secondary); margin-bottom: var(--space-lg); line-height: 1.5;"></p>
+    <div class="flex justify-end gap-sm">
+      <button type="button" class="btn btn--ghost btn--sm" id="viva-end-cancel-btn">Continue Viva</button>
+      <button type="button" class="btn btn--orange btn--sm" id="viva-end-confirm-btn">End & Generate Summary</button>
+    </div>
+  </div>
+</div>
+
+<div class="confirm-modal" id="viva-delete-modal">
+  <div class="confirm-dialog">
+    <h3 style="font-size: var(--text-lg); font-weight: 700; margin-bottom: 8px; color: var(--text-primary);">
+      Delete Viva Session?
+    </h3>
+    <p id="viva-delete-modal-text" style="font-size: var(--text-sm); color: var(--text-secondary); margin-bottom: var(--space-lg); line-height: 1.5;"></p>
+    <div class="flex justify-end gap-sm">
+      <button type="button" class="btn btn--ghost btn--sm" id="viva-delete-cancel-btn">Cancel</button>
+      <button type="button" class="btn btn--danger btn--sm" id="viva-delete-confirm-btn">Delete Session</button>
+    </div>
+  </div>
+</div>
+
+<script id="viva-initial-history" type="application/json">
+{{ history | tojson }}
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ static_url('js/viva_arena.js') }}"></script>
 {% endblock %}

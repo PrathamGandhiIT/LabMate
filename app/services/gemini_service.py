@@ -115,9 +115,12 @@ class GeminiService:
 
         # Step 1: Can we reach the API and is the model available?
         try:
-            loop = asyncio.get_event_loop()
-            models_response = await loop.run_in_executor(
-                None, lambda: list(self._client.models.list())
+            loop = asyncio.get_running_loop()
+            models_response = await asyncio.wait_for(
+                loop.run_in_executor(
+                    None, lambda: list(self._client.models.list())
+                ),
+                timeout=min(30, settings.gemini_timeout),
             )
             result["api_reachable"] = True
 
@@ -156,9 +159,12 @@ class GeminiService:
         if not self._client:
             return False
         try:
-            loop = asyncio.get_event_loop()
-            await loop.run_in_executor(
-                None, lambda: list(self._client.models.list())
+            loop = asyncio.get_running_loop()
+            await asyncio.wait_for(
+                loop.run_in_executor(
+                    None, lambda: list(self._client.models.list())
+                ),
+                timeout=min(30, settings.gemini_timeout),
             )
             return True
         except Exception:
@@ -235,14 +241,17 @@ class GeminiService:
                     len(contents),
                     max_tokens,
                 )
-                loop = asyncio.get_event_loop()
-                response = await loop.run_in_executor(
-                    None,
-                    lambda: self._client.models.generate_content(
-                        model=settings.gemini_model,
-                        contents=contents,
-                        config=config,
+                loop = asyncio.get_running_loop()
+                response = await asyncio.wait_for(
+                    loop.run_in_executor(
+                        None,
+                        lambda: self._client.models.generate_content(
+                            model=settings.gemini_model,
+                            contents=contents,
+                            config=config,
+                        ),
                     ),
+                    timeout=settings.gemini_timeout,
                 )
             except asyncio.TimeoutError as exc:
                 raise GeminiTimeoutError(
@@ -305,12 +314,10 @@ class GeminiService:
             system_prompt=system_prompt,
         )
 
-        # Try to extract JSON from the response (model may wrap in markdown)
+        # Try to extract JSON from the response (model may wrap in markdown or prose)
         text = raw.strip()
-        # Remove markdown code fences if present
         if text.startswith("```"):
             lines = text.split("\n")
-            # Remove first and last fence lines
             if lines[0].startswith("```"):
                 lines = lines[1:]
             if lines and lines[-1].strip() == "```":
@@ -318,13 +325,30 @@ class GeminiService:
             text = "\n".join(lines).strip()
 
         try:
-            return json.loads(text)
-        except json.JSONDecodeError as exc:
-            logger.warning(
-                "Failed to parse JSON from model response: %s...",
-                text[:200],
-            )
-            raise GeminiGenerationError(
-                "The AI model did not return valid JSON. "
-                "This sometimes happens — please try again."
-            ) from exc
+            parsed = json.loads(text)
+            if isinstance(parsed, (dict, list)):
+                return parsed
+        except json.JSONDecodeError:
+            pass
+
+        # Fallback: locate outermost JSON object or array if surrounded by commentary
+        for open_ch, close_ch in (("{", "}"), ("[", "]")):
+            start = text.find(open_ch)
+            end = text.rfind(close_ch)
+            if start != -1 and end > start:
+                candidate = text[start : end + 1]
+                try:
+                    parsed = json.loads(candidate)
+                    if isinstance(parsed, (dict, list)):
+                        return parsed
+                except json.JSONDecodeError:
+                    continue
+
+        logger.warning(
+            "Failed to parse JSON from model response: %s...",
+            text[:200],
+        )
+        raise GeminiGenerationError(
+            "The AI model did not return valid JSON. "
+            "This sometimes happens — please try again."
+        )

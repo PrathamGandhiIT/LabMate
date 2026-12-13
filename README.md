@@ -6,7 +6,7 @@
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB.svg?style=for-the-badge&logo=python&logoColor=white)
 ![Google Gemini](https://img.shields.io/badge/Google%20Gemini-3.6%20Flash-4285F4.svg?style=for-the-badge&logo=google&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-3-003B57.svg?style=for-the-badge&logo=sqlite&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-68%20Passing-success.svg?style=for-the-badge&logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-78%20Passing-success.svg?style=for-the-badge&logo=pytest&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)
 
 <p align="center">
@@ -56,9 +56,12 @@
 - **Code-Specific Viva Prep**: Tailored viva questions with ideal answers and examiner traps to avoid.
 - **Snippet Library**: Save, load, and manage code snippets locally with SQLite persistence.
 
-### 🎯 Viva Arena (Milestone 4 🚧)
-- **Viva Question Generator**: Tailored oral exam questions across basic, intermediate, and tricky edge-case categories.
-- **Interactive Mock Viva**: Real-time simulated interrogation with adaptive follow-ups and scoring.
+### 🎯 Viva Arena (Milestone 4 Completed ✅)
+- **Grounded Practical & Topic Selection**: Launch sessions directly from saved practical records (using aim, theory, algorithm, code, and output) or a custom topic.
+- **Configurable Examinations**: Choose difficulty (`Beginner`, `Intermediate`, `Advanced`, `Mixed`), 7 question categories (Conceptual, Implementation, Code, Output Prediction, Debugging, Application, Tricky), and question counts (`5`, `10`, `15`, `20`).
+- **Interactive Exam Session**: One question at a time with progress tracking, question navigation, duplicate-submission prevention, and server-side hidden answer keys until submission.
+- **Conceptual AI Evaluation**: Evaluates student responses on technical accuracy, completeness, and clarity (`0–10` score, strengths, missing points, improvements, ideal answer, and optional follow-up).
+- **Session Summaries & History**: Persists sessions (`VivaSession`, `VivaQuestion`, `VivaAnswer`) in SQLite for progress tracking and full question-by-question review.
 
 ---
 
@@ -72,8 +75,8 @@
 | **Code Lab Workbench** | ✅ Complete | Explain, dry-run trace table, debug & fix, optimize, viva & snippets |
 | **SQLite ORM Backend** | ✅ Complete | SQLAlchemy 2.0 ORM with automatic SQLite table initialization |
 | **Vanilla Design System** | ✅ Complete | Responsive dark-mode glassmorphism interface with WCAG AA contrast |
-| **Automated Test Suite** | ✅ Complete | 68 Pytest unit, integration, security, and accessibility tests passing |
-| **Viva Arena** | 🚧 Planned | Interactive oral exam prep simulator |
+| **Automated Test Suite** | ✅ Complete | 78 Pytest unit, integration, security, and accessibility tests passing |
+| **Viva Arena (Milestone 4)** | ✅ Complete | Grounded AI viva generation, interactive exam, conceptual grading & history |
 
 ---
 
@@ -160,9 +163,9 @@ Settings are managed via Pydantic Settings in [`app/config.py`](app/config.py) a
                               │ HTTP / REST
 ┌─────────────────────────────▼─────────────────────────────┐
 │                 FastAPI Application (ASGI)                │
-│  ├── Routers: Dashboard, Practical Studio, Code Lab, API  │
+│  ├── Routers: Dashboard, Practical, Code Lab, Viva, API   │
 │  ├── Schemas: Pydantic v2 Request/Response Models         │
-│  └── Services: PracticalService, CodeLabService & Gemini  │
+│  └── Services: Practical, CodeLab, Viva & Gemini          │
 └──────────────┬─────────────────────────────┬──────────────┘
                │                             │
 ┌──────────────▼─────────────┐ ┌─────────────▼──────────────┐
@@ -187,14 +190,17 @@ LabMate/
 │   │   ├── api.py                   # Health check & AI status endpoints
 │   │   ├── codelab.py               # Code Lab workbench & snippet CRUD
 │   │   ├── dashboard.py             # Dashboard view controller
-│   │   └── practical.py             # Practical Studio, My Practicals, export & print
+│   │   ├── practical.py             # Practical Studio, My Practicals, export & print
+│   │   └── viva.py                  # Viva Arena sessions, evaluation & history API
 │   ├── services/
 │   │   ├── codelab_service.py       # Code Lab prompt builders & analysis service
 │   │   ├── gemini_service.py        # Google GenAI client with concurrency semaphore
-│   │   └── practical_service.py     # Practical prompt engineering & section parser
+│   │   ├── practical_service.py     # Practical prompt engineering & section parser
+│   │   └── viva_service.py          # Viva question generation, grading & summaries
 │   ├── static/
 │   │   ├── css/style.css            # Complete dark-mode CSS design system
 │   │   ├── js/app.js                # Vanilla JS helpers & live AI status polling
+│   │   ├── js/viva_arena.js         # Viva Arena interactive exam & history client
 │   │   ├── favicon.ico              # Application ICO favicon
 │   │   └── favicon.svg              # Application SVG favicon
 │   └── templates/                   # Jinja2 HTML layout & view templates
@@ -205,7 +211,8 @@ LabMate/
 │   ├── test_functional_fixes.py     # Library sorting, studio empty state & UI tests
 │   ├── test_health.py               # Dashboard, health & error handler tests
 │   ├── test_practical.py            # Practical Studio parser, generation & CRUD tests
-│   └── test_security.py             # XSS, injection, filename & exception tests
+│   ├── test_security.py             # XSS, injection, filename & exception tests
+│   └── test_viva_arena.py           # Viva Arena DB, API & AI integration tests
 ├── .env.example                     # Template for environment configuration
 ├── .gitignore                       # Git ignore rules (protects API keys & DB)
 ├── requirements.txt                 # Python dependencies
@@ -225,8 +232,27 @@ venv\Scripts\python.exe -m pytest tests/ -v
 ```
 
 ```text
-======================== 68 passed in 71.50s ========================
+======================== 78 passed in 32.28s ========================
 ```
+
+### Viva Arena Database & API Reference
+
+**SQLite Models ([`app/database.py`](app/database.py)):**
+- `VivaSession` (`viva_sessions`): Stores selected practical (`practical_id` with `ON DELETE SET NULL` or custom topic), difficulty, categories, question count, current navigation index, status (`in_progress` / `completed`), average score, percentage, and JSON summary.
+- `VivaQuestion` (`viva_questions`): Stores ordered AI-generated questions (`order_index`), category, difficulty, topic tag, expected key points, and ideal answer (withheld from API responses until answered or session completed).
+- `VivaAnswer` (`viva_answers`): Stores student response, `0–10` score, correctness classification, structured feedback, ideal answer snapshot, and optional follow-up prompt (enforcing `UNIQUE(question_id)` against duplicate submissions).
+
+**Viva Arena API Endpoints ([`app/routers/viva.py`](app/routers/viva.py)):**
+- `GET /api/viva/practicals` — List saved practicals available for grounding viva sessions.
+- `POST /api/viva/sessions` — Generate and persist a new viva session (`5`, `10`, `15`, or `20` questions).
+- `GET /api/viva/sessions` — List saved viva history sorted by newest first.
+- `GET /api/viva/sessions/{id}` — Retrieve session details, questions, submitted answers, and summary.
+- `GET /api/viva/sessions/{id}/questions` — Retrieve session questions safely (hiding unsubmitted answers).
+- `PATCH /api/viva/sessions/{id}/progress` — Persist active question index during navigation.
+- `POST /api/viva/sessions/{id}/questions/{question_id}/answer` — Evaluate answer conceptually via Gemini and persist feedback (`409` on duplicate).
+- `POST /api/viva/sessions/{id}/complete` — Finalize session and compute summary analytics.
+- `GET /api/viva/sessions/{id}/summary` — Retrieve completed session summary.
+- `DELETE /api/viva/sessions/{id}` — Delete a saved viva session.
 
 ---
 
@@ -246,7 +272,7 @@ Google AI Studio provides a free tier suitable for student workloads:
 - [x] Phase 2: Practical Studio with AI generation, live editing, and section regeneration
 - [x] Phase 2.5: Google Gemini 3.6 Flash migration (zero local GPU overhead)
 - [x] Phase 3: Code Lab — Code execution tracing, complexity visualizer, bug resolver & snippet library
-- [ ] Phase 4: Viva Arena — Voice/text interactive oral viva interrogation
+- [x] Phase 4: Viva Arena — Grounded interactive oral viva examination, conceptual grading & session history
 - [x] Phase 5: My Practicals Library, search/filtering, multi-format export & academic PDF/print journal
 
 ---
