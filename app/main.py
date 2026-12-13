@@ -13,7 +13,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
@@ -93,24 +93,13 @@ async def favicon():
 # Include routers
 # ---------------------------------------------------------------------------
 
-from app.routers import api, codelab, dashboard, practical  # noqa: E402
+from app.routers import api, codelab, dashboard, practical, viva  # noqa: E402
 
 app.include_router(api.router)
 app.include_router(dashboard.router)
 app.include_router(practical.router)
 app.include_router(codelab.router)
-
-
-# ---------------------------------------------------------------------------
-# Stub page routes (Milestone 4 — placeholder pages for navigation)
-# ---------------------------------------------------------------------------
-
-
-@app.get("/viva-arena", response_class=HTMLResponse)
-async def viva_arena_page(request: Request):
-    return templates.TemplateResponse(
-        request, "viva_arena.html", {"page": "viva-arena"}
-    )
+app.include_router(viva.router)
 
 
 

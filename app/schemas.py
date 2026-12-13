@@ -6,7 +6,9 @@ the frontend and backend. FastAPI uses them for automatic
 validation and documentation.
 """
 
-from pydantic import BaseModel, Field
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # ---------------------------------------------------------------------------
@@ -115,28 +117,71 @@ class CodeSnippetResponse(BaseModel):
 # Viva Arena (Milestone 4)
 # ---------------------------------------------------------------------------
 
-class VivaRevisionRequest(BaseModel):
-    """Request for quick revision content."""
-    subject: str = Field(..., min_length=1, max_length=200)
-    topic: str = Field(..., min_length=1, max_length=500)
-    time_minutes: int = Field(default=10, ge=1, le=60)
-    difficulty: str = Field(default="medium", pattern=r"^(easy|medium|hard)$")
+VivaDifficulty = Literal["beginner", "intermediate", "advanced", "mixed"]
+VivaCategory = Literal[
+    "conceptual",
+    "implementation",
+    "code",
+    "output_prediction",
+    "debugging",
+    "application",
+    "tricky",
+]
 
 
-class VivaQuestionRequest(BaseModel):
-    """Request to start or continue a viva session."""
-    subject: str = Field(..., min_length=1, max_length=200)
-    topic: str = Field(..., min_length=1, max_length=500)
-    mode: str = Field(..., pattern=r"^(rapid|mock)$")
-    difficulty: str = Field(default="medium")
-    session_history: list[dict] = Field(default_factory=list)
+class VivaSessionCreateRequest(BaseModel):
+    """Request to create and generate a new Viva Arena examination session."""
+    practical_id: int | None = Field(None, ge=1)
+    custom_subject: str | None = Field(None, max_length=200)
+    custom_topic: str | None = Field(None, max_length=500)
+    custom_context: str | None = Field(None, max_length=4000)
+    difficulty: VivaDifficulty = "mixed"
+    categories: list[VivaCategory] = Field(..., min_length=1, max_length=7)
+    question_count: int = Field(default=5)
+
+    @field_validator("question_count")
+    @classmethod
+    def validate_question_count(cls, value: int) -> int:
+        if value not in (5, 10, 15, 20):
+            raise ValueError("question_count must be one of 5, 10, 15, or 20")
+        return value
+
+    @field_validator("categories")
+    @classmethod
+    def deduplicate_categories(cls, value: list[VivaCategory]) -> list[VivaCategory]:
+        seen: list[VivaCategory] = []
+        for item in value:
+            if item not in seen:
+                seen.append(item)
+        return seen
+
+    @model_validator(mode="after")
+    def validate_source_selection(self):
+        if self.practical_id is None:
+            topic = (self.custom_topic or "").strip()
+            if not topic:
+                raise ValueError("Select a practical or enter a custom topic.")
+            self.custom_topic = topic
+            subj = (self.custom_subject or "").strip()
+            self.custom_subject = subj or "General Engineering Lab"
+            if self.custom_context is not None:
+                self.custom_context = self.custom_context.strip() or None
+        return self
 
 
-class VivaAnswerRequest(BaseModel):
-    """Submit an answer to a viva question."""
-    question: str = Field(..., min_length=1)
-    answer: str = Field(default="")  # Empty = skip
-    subject: str = Field(..., min_length=1)
-    topic: str = Field(..., min_length=1)
-    mode: str = Field(..., pattern=r"^(rapid|mock)$")
-    session_history: list[dict] = Field(default_factory=list)
+class VivaAnswerSubmitRequest(BaseModel):
+    """Submit a student's answer for AI evaluation."""
+    answer: str = Field(..., min_length=1, max_length=8000)
+
+    @field_validator("answer")
+    @classmethod
+    def strip_and_require_answer(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Answer cannot be empty.")
+        return cleaned
+
+
+class VivaProgressUpdateRequest(BaseModel):
+    """Persist current question index when navigating within a session."""
+    current_question_index: int = Field(..., ge=0)
