@@ -555,3 +555,10 @@ class TestVivaAIIntegrationEdgeCases:
         assert js.status_code == 200
         assert "innerHTML" not in js.text
         assert "textContent" in js.text
+
+    def test_viva_arena_css_dark_segmented_controls_and_nowrap_tabs(self, client):
+        css = client.get("/static/css/style.css")
+        assert css.status_code == 200
+        assert "background: transparent;" in css.text
+        assert "border: 1px solid transparent;" in css.text
+        assert "white-space: nowrap;" in css.text
