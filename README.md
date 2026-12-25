@@ -6,7 +6,7 @@
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB.svg?style=for-the-badge&logo=python&logoColor=white)
 ![Google Gemini](https://img.shields.io/badge/Google%20Gemini-3.6%20Flash-4285F4.svg?style=for-the-badge&logo=google&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-3-003B57.svg?style=for-the-badge&logo=sqlite&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-78%20Passing-success.svg?style=for-the-badge&logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-79%20Passing-success.svg?style=for-the-badge&logo=pytest&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)
 
 <p align="center">
@@ -75,7 +75,7 @@
 | **Code Lab Workbench** | ✅ Complete | Explain, dry-run trace table, debug & fix, optimize, viva & snippets |
 | **SQLite ORM Backend** | ✅ Complete | SQLAlchemy 2.0 ORM with automatic SQLite table initialization |
 | **Vanilla Design System** | ✅ Complete | Responsive dark-mode glassmorphism interface with WCAG AA contrast |
-| **Automated Test Suite** | ✅ Complete | 78 Pytest unit, integration, security, and accessibility tests passing |
+| **Automated Test Suite** | ✅ Complete | 79 Pytest unit, integration, security, and accessibility tests passing |
 | **Viva Arena (Milestone 4)** | ✅ Complete | Grounded AI viva generation, interactive exam, conceptual grading & history |
 
 ---
@@ -215,6 +215,7 @@ LabMate/
 │   └── test_viva_arena.py           # Viva Arena DB, API & AI integration tests
 ├── .env.example                     # Template for environment configuration
 ├── .gitignore                       # Git ignore rules (protects API keys & DB)
+├── pytest.ini                       # Pytest async fixture loop scope configuration
 ├── requirements.txt                 # Python dependencies
 ├── run.bat                          # Windows one-click startup script
 └── README.md                        # Project documentation
@@ -232,7 +233,7 @@ venv\Scripts\python.exe -m pytest tests/ -v
 ```
 
 ```text
-======================== 78 passed in 32.28s ========================
+======================== 79 passed, 1 warning ========================
 ```
 
 ### Viva Arena Database & API Reference
